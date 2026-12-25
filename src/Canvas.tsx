@@ -12,14 +12,30 @@ import '@xyflow/react/dist/style.css'
 import { useRef, useState } from 'react'
 import { Plus, X, Search, Blocks, Workflow } from 'lucide-react'
 import { type Block, type Flow, type Kind, type Link } from '../flow'
-import { icons, names, title, detail, actions, triggers, uid, newAction, triggerOf } from './model'
+import {
+  icons,
+  names,
+  title,
+  detail,
+  actions,
+  triggers,
+  uid,
+  newAction,
+  triggerOf,
+  memberEvent,
+} from './model'
 
 type Port = Link['port']
 type Visual = Node<{ block: Block; ports: Port[]; add: (port: Port) => void }, 'visual'>
 function Card({ data: { block: n, ports, add }, selected }: NodeProps<Visual>) {
   const Icon = icons[n.type]
   const trigger = triggers.includes(n.type)
-  const exits: Port[] = n.type === 'condition' ? ['yes', 'no'] : ['then']
+  const exits: Port[] =
+    n.type === 'condition'
+      ? ['yes', 'no']
+      : ['send', 'dm', 'react', 'role'].includes(n.type)
+        ? ['then', 'fail']
+        : ['then']
   return (
     <div className={'block ' + (selected ? 'chosen ' : '') + (trigger ? 'trigger' : n.type)}>
       {!trigger && <Handle type="target" position={Position.Top} />}
@@ -34,8 +50,8 @@ function Card({ data: { block: n, ports, add }, selected }: NodeProps<Visual>) {
       </div>
       <div className="exits">
         {exits.map((port, i) => (
-          <div key={port}>
-            {port}
+          <div key={port} className={port === 'fail' ? 'warn' : ''}>
+            {port === 'fail' ? 'If it fails' : port}
             <Handle
               id={port}
               style={{ left: exits.length === 1 ? '50%' : i ? '75%' : '25%' }}
@@ -76,14 +92,14 @@ export default function Canvas({ flow, selected, select, change }: Props) {
   const [edge, chooseEdge] = useState<string>()
   const view = useRef<ReactFlowInstance<Visual> | null>(null)
   const start = triggerOf(flow)
-  const event = ['join', 'leave'].includes(start.type)
+  const event = memberEvent(start.type)
   const anchor = flow.nodes.find((n) => n.id === selected) || flow.nodes.at(-1)!
   function add(kind: Kind) {
     const from = flow.nodes.find((n) => n.id === picker?.id) || anchor
     const port = picker?.port || (from.type === 'condition' ? branch : 'then')
     const outgoing = flow.edges.find((e) => e.source === from.id && e.port === port)
     const next = newAction(kind, event)
-    next.x = from.x + (port === 'then' ? 0 : port === 'yes' ? -140 : 140)
+    next.x = from.x + (port === 'then' ? 0 : port === 'yes' ? -140 : port === 'fail' ? 270 : 140)
     next.y = from.y + 164
     const shifted = flow.nodes.map((n) => (outgoing && n.y > from.y ? { ...n, y: n.y + 164 } : n))
     while (shifted.some((n) => Math.abs(n.x - next.x) < 244 && Math.abs(n.y - next.y) < 135))
@@ -116,8 +132,11 @@ export default function Canvas({ flow, selected, select, change }: Props) {
   }))
   const choices = actions.filter(
     (k) =>
-      !((event && k === 'reply') || (start.type === 'leave' && k === 'dm')) &&
-      names[k].toLowerCase().includes((picker ? query : filter).toLowerCase()),
+      !(
+        (event && k === 'reply') ||
+        (start.type === 'leave' && k === 'dm') ||
+        (k === 'role' && !['join', 'boost'].includes(start.type))
+      ) && names[k].toLowerCase().includes((picker ? query : filter).toLowerCase()),
   )
   return (
     <>
@@ -180,6 +199,7 @@ export default function Canvas({ flow, selected, select, change }: Props) {
           edges={flow.edges.map((e) => ({
             ...e,
             type: 'smoothstep',
+            style: e.port === 'fail' ? { stroke: '#f1a895', strokeDasharray: '5 5' } : undefined,
             sourceHandle: e.port,
             selected: e.id === edge,
           }))}
