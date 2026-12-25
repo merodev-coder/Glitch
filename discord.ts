@@ -16,9 +16,10 @@ import {
   type GuildMember,
   type Message,
   type PartialGuildMember,
+  type Role,
   type User,
 } from 'discord.js'
-import { extraInputs, run, validate, type Block, type Effect, type Flow } from './flow.ts'
+import { canRecover, extraInputs, run, validate, type Block, type Context, type Flow } from './flow.ts'
 
 function commandFor(block: Block): ApplicationCommandData | undefined {
   const { type, data } = block
@@ -141,39 +142,108 @@ function destination(guild: Guild, channel?: string, current?: string) {
   return matches.size === 1 ? matches.first() : undefined
 }
 
+// Opt in to ordinary community permissions only. Unknown future flags are denied.
+const p = PermissionFlagsBits
+const memberPermissions =
+  p.ViewChannel |
+  p.ReadMessageHistory |
+  p.SendMessages |
+  p.AddReactions |
+  p.EmbedLinks |
+  p.AttachFiles |
+  p.UseApplicationCommands |
+  p.UseExternalEmojis |
+  p.UseExternalStickers |
+  p.Connect |
+  p.Speak |
+  p.Stream |
+  p.UseVAD |
+  p.ChangeNickname |
+  p.SendMessagesInThreads
+
+function approved(id: string) {
+  return /^\d{17,20}$/.test(id) && process.env.GLITCH_ROLE_IDS?.split(',').some((s) => s.trim() === id)
+}
+
+export function grantable(role: Role) {
+  const guild = role.guild
+  if (!approved(role.id) || role.id === guild.id || role.managed || !guild.members.me || !role.editable)
+    return false
+  if (role.permissions.bitfield & ~memberPermissions) return false
+  return !guild.channels.cache.some((channel) => {
+    if (channel.isThread()) return false
+    const overwrite = channel.permissionOverwrites.cache.get(role.id)
+    return !!overwrite && !!(overwrite.allow.bitfield & ~memberPermissions)
+  })
+}
+
+async function grant(guild: Guild, user: User, id: string, reason?: string) {
+  if (!approved(id)) throw new Error('Role is not approved')
+  const [role, member] = await Promise.all([
+    guild.roles.fetch(id, { force: true }),
+    guild.members.fetch({ user: user.id, force: true }),
+    guild.members.fetchMe({ force: true }),
+  ])
+  // Role.editable checks Manage Roles and the bot's role hierarchy.
+  if (!role || !grantable(role) || !member.manageable) throw new Error('Role cannot be assigned')
+  await member.roles.add(role, reason)
+}
+
 export async function deliver(
   guild: Guild,
   user: User,
-  effects: Effect[],
+  flow: Flow,
+  ctx: Context,
   interaction?: CommandInteraction,
 ) {
-  const reply = effects.find((e) => e.type === 'reply')
-  // Acknowledge immediately. Discord fixes reply visibility at defer time.
-  await interaction?.deferReply(reply && !reply.private ? {} : { flags: MessageFlags.Ephemeral })
+  const failures = new Set<number>()
+  let effects = run(flow, ctx, failures)
+  // A fallback can change reply visibility. Never defer publicly in that case.
+  const privateDefer =
+    flow.edges.some((e) => e.port === 'fail') || !effects.some((e) => e.type === 'reply' && !e.private)
+  await interaction?.deferReply(privateDefer ? { flags: MessageFlags.Ephemeral } : {})
   let sent: Message | undefined
-  for (const action of effects) {
+  for (let i = 0; i < effects.length; i++) {
+    const action = effects[i]
     const payload = { content: action.message, allowedMentions: { parse: [] } }
-    switch (action.type) {
-      case 'send': {
-        const channel = destination(guild, action.channel, interaction?.channelId)
-        if (!channel || !channel.isSendable()) throw new Error('Missing or ambiguous destination')
-        sent = await channel.send(payload)
-        break
+    try {
+      switch (action.type) {
+        case 'role':
+          if (interaction || !flow.nodes.some((n) => n.type === 'join' || n.type === 'boost'))
+            throw new Error('Invalid role trigger')
+          await grant(guild, user, action.message, action.reason)
+          break
+        case 'send': {
+          const channel = destination(guild, action.channel, interaction?.channelId)
+          if (!channel || !channel.isSendable()) throw new Error('Missing or ambiguous destination')
+          sent = await channel.send(payload)
+          break
+        }
+        case 'dm':
+          await user.send(payload)
+          break
+        case 'react':
+          if (!sent) throw new Error('No message to react to')
+          await sent.react(action.message)
+          break
+        case 'reply':
+          if (!interaction) throw new Error('No interaction to reply to')
+          if (privateDefer && !action.private) {
+            // Complete the private response first so the follow-up can be public.
+            await interaction.editReply('Sending reply…')
+            await interaction.followUp(payload)
+            await interaction.deleteReply().catch(() => {})
+          } else await interaction.editReply(payload)
+          break
       }
-      case 'dm':
-        await user.send(payload)
-        break
-      case 'react':
-        if (!sent) throw new Error('No message to react to')
-        await sent.react(action.message)
-        break
-      case 'reply':
-        if (!interaction) throw new Error('No interaction to reply to')
-        await interaction.editReply(payload)
-        break
+    } catch (error) {
+      if (!canRecover(flow, ctx, i, failures)) throw error
+      failures.add(i)
+      // Recompute the suffix without repeating any Discord requests.
+      effects = run(flow, ctx, failures)
     }
   }
-  if (interaction && !reply)
+  if (interaction && !effects.some((e) => e.type === 'reply'))
     await interaction.editReply(effects.length ? 'Done.' : 'No actions matched.')
 }
 
@@ -209,6 +279,7 @@ export function startDiscord(getFlows: () => Flow[], record: (id: string, ok: bo
       server: guild?.name || 'Local workspace',
       invite,
       error,
+      roles: guild?.roles.cache.filter(grantable).map((r) => ({ id: r.id, name: r.name })) ?? [],
       channels:
         guild?.channels.cache
           .filter((c) => c.isSendable() && !c.isThread())
@@ -244,7 +315,7 @@ export function startDiscord(getFlows: () => Flow[], record: (id: string, ok: bo
     let ok = false
     try {
       const trigger = flow.nodes.find((n) => n.type === 'command')
-      const effects = run(flow, {
+      const ctx: Context = {
         server: guild.name,
         user: `<@${user.id}>`,
         userName: user.username,
@@ -258,8 +329,8 @@ export function startDiscord(getFlows: () => Flow[], record: (id: string, ok: bo
           : interaction?.isMessageContextMenuCommand()
             ? interaction.targetMessage.url
             : '',
-      })
-      await deliver(guild, user, effects, interaction)
+      }
+      await deliver(guild, user, flow, ctx, interaction)
       ok = true
     } catch {
       if (interaction) {
@@ -299,7 +370,10 @@ export function startDiscord(getFlows: () => Flow[], record: (id: string, ok: bo
         .reply({ content: 'This command is disabled.', flags: MessageFlags.Ephemeral })
         .catch(() => {})
   })
-  async function memberEvent(member: GuildMember | PartialGuildMember, type: 'join' | 'leave') {
+  async function memberEvent(
+    member: GuildMember | PartialGuildMember,
+    type: 'join' | 'leave' | 'boost',
+  ) {
     if (member.guild.id !== guildId) return
     for (const flow of getFlows()) {
       if (flow.enabled && flow.nodes.some((n) => n.type === type))
@@ -308,6 +382,10 @@ export function startDiscord(getFlows: () => Flow[], record: (id: string, ok: bo
   }
   client.on(Events.GuildMemberAdd, (m) => memberEvent(m, 'join'))
   client.on(Events.GuildMemberRemove, (m) => memberEvent(m, 'leave'))
+  client.on(Events.GuildMemberUpdate, (before, after) => {
+    if (!before.partial && !before.premiumSinceTimestamp && after.premiumSinceTimestamp)
+      return memberEvent(after, 'boost')
+  })
   client.on(Events.ClientReady, sync)
   function syncGuild(guild: Guild) {
     if (guild.id === guildId) void sync()

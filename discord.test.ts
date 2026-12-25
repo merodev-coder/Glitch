@@ -7,12 +7,23 @@ import {
   ApplicationCommandType,
   Collection,
   MessageFlags,
+  PermissionFlagsBits,
+  type Role,
   type CommandInteraction,
   type Guild,
   type User,
 } from 'discord.js'
-import { commandRegistry, deliver, readInputs, syncCommands } from './discord.ts'
+import { commandRegistry, deliver, grantable, readInputs, syncCommands } from './discord.ts'
 import { run, type Flow } from './flow.ts'
+import { templates } from './templates.ts'
+
+const ctx = { user: 'Ada', server: 'Glitch', channel: 'general', text: '@everyone' }
+function suggestionFlow() {
+  const flow = structuredClone(templates.find((f) => f.id === 'suggest')!)
+  flow.nodes[1].data = { channel: 'ideas', message: '{text}' }
+  flow.nodes[4].data.message = 'Sent!'
+  return flow
+}
 
 const suggest: Flow = {
   id: 'suggest',
@@ -184,17 +195,7 @@ test('suggestion posts, reactions, and a private reply are delivered in order wi
   }
   const guild = { channels: { cache: new Collection([['one', channel]]) } } as unknown as Guild
   const interaction = { deferReply: call, editReply: call } as unknown as CommandInteraction
-  await deliver(
-    guild,
-    {} as User,
-    [
-      { type: 'send', channel: 'ideas', message: '@everyone' },
-      { type: 'react', message: '👍' },
-      { type: 'react', message: '👎' },
-      { type: 'reply', message: 'Sent!', private: true },
-    ],
-    interaction,
-  )
+  await deliver(guild, {} as User, suggestionFlow(), ctx, interaction)
   assert.deepEqual(calls, [
     { flags: MessageFlags.Ephemeral },
     { content: '@everyone', allowedMentions: { parse: [] } },
@@ -215,9 +216,93 @@ test('ambiguous or unknown channels never fall through to a different destinatio
     },
   } as unknown as Guild
   for (const to of ['ideas', '12345678901234567']) {
-    await assert.rejects(
-      deliver(guild, {} as User, [{ type: 'send', channel: to, message: 'Hello' }]),
-      /destination/,
-    )
+    const flow = suggestionFlow()
+    flow.nodes[1].data.channel = to
+    await assert.rejects(deliver(guild, {} as User, flow, ctx), /destination/)
   }
+})
+
+test('a failed reaction switches from public success to private fallback without resending', async () => {
+  const flow = suggestionFlow()
+  flow.nodes[4].data.private = 'false'
+  flow.nodes.push({
+    id: 'fail',
+    x: 100,
+    y: 100,
+    type: 'reply',
+    data: { message: 'Reaction failed', private: 'true' },
+  })
+  flow.edges.push({ id: 'recover', source: flow.nodes[2].id, target: 'fail', port: 'fail' })
+  const send = test.mock.fn(() => ({
+    react() {
+      throw new Error('Denied')
+    },
+  }))
+  const channel = { name: 'ideas', isSendable: () => true, isThread: () => false, send }
+  const guild = { channels: { cache: new Collection([['a', channel]]) } } as unknown as Guild
+  const calls: unknown[] = []
+  const call = (arg: unknown) => calls.push(arg)
+  await deliver(guild, {} as User, flow, ctx, {
+    deferReply: call,
+    editReply: call,
+  } as unknown as CommandInteraction)
+  assert.equal(send.mock.callCount(), 1)
+  assert.deepEqual(calls, [
+    { flags: MessageFlags.Ephemeral },
+    { content: 'Reaction failed', allowedMentions: { parse: [] } },
+  ])
+})
+
+test('role grants require approval, non-privileged permissions and editable role hierarchy', async (t) => {
+  const original = process.env.GLITCH_ROLE_IDS
+  t.after(() => {
+    if (original === undefined) delete process.env.GLITCH_ROLE_IDS
+    else process.env.GLITCH_ROLE_IDS = original
+  })
+  const id = '123456789012345678'
+  const add = test.mock.fn()
+  const member = { manageable: true, roles: { add } }
+  const guild = {
+    id: 'other',
+    channels: { cache: new Collection() },
+    roles: { fetch: () => role },
+    members: { me: {}, fetch: () => member, fetchMe: () => ({}) },
+  } as unknown as Guild
+  const role = { id, guild, permissions: { bitfield: 0n }, editable: true, managed: false }
+  const allowed = () => grantable(role as unknown as Role)
+  const flow: Flow = {
+    ...suggest,
+    nodes: [
+      { id: 'a', x: 0, y: 0, type: 'boost', data: {} },
+      { id: 'b', x: 0, y: 10, type: 'role', data: { role: id, reason: 'Thanks' } },
+    ],
+  }
+  const user = { id: 'person' } as User
+  delete process.env.GLITCH_ROLE_IDS
+  assert.equal(allowed(), false)
+  await assert.rejects(deliver(guild, user, flow, ctx), /not approved/)
+  process.env.GLITCH_ROLE_IDS = '111111111111111111, ' + id
+  for (const flag of [
+    PermissionFlagsBits.Administrator,
+    PermissionFlagsBits.ManageRoles,
+    PermissionFlagsBits.BanMembers,
+  ]) {
+    role.permissions.bitfield = flag
+    assert.equal(allowed(), false)
+    await assert.rejects(deliver(guild, user, flow, ctx), /cannot be assigned/)
+  }
+  role.permissions.bitfield = 0n
+  role.editable = false
+  assert.equal(allowed(), false)
+  role.editable = true
+  role.managed = true
+  assert.equal(allowed(), false)
+  role.managed = false
+  member.manageable = false
+  await assert.rejects(deliver(guild, user, flow, ctx), /cannot be assigned/)
+  member.manageable = true
+  assert.equal(allowed(), true)
+  await deliver(guild, user, flow, ctx)
+  assert.equal(add.mock.callCount(), 1)
+  assert.deepEqual(add.mock.calls[0].arguments, [role, 'Thanks'])
 })

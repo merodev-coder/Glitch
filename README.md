@@ -28,7 +28,7 @@ Use **+** below a block to add an action or condition. Drag between connection p
 | --- | --- |
 | Slash command | Accept up to ten optional or required text inputs. Use **Add input** for each extra field and insert its variable in the message. Send messages, reply privately or publicly, DM the caller and react to posts. |
 | User or message menu | Run from Discord’s Apps menu. `{target}` represents the selected member or a link to the selected message. |
-| Member joins or leaves | Post to a specific channel. New members can also receive a DM. These events have no reply or current channel. |
+| Member joins, leaves or starts boosting | Post to a specific channel. Joining or boosting members can also receive a DM or an approved role. These events have no reply or current channel. |
 
 Use **Condition** to compare a field with a value or check whether it is empty. Use **React** after **Send to a channel** to add an emoji to the last channel post on that path. Only one reply can run per path. A command without a reply gets a private completion notice.
 
@@ -40,6 +40,14 @@ Use **Condition** to compare a field with a value or check whether it is empty. 
 4. In the intended channels, check **View Channel**, **Send Messages**, **Read Message History** and **Add Reactions**. Check channel-specific overrides as well as the bot role. See [Discord permissions](https://docs.discord.com/developers/topics/permissions).
 5. Test a simple enabled command such as **/rules** in a private test channel. Check **Activity** for the outcome. The Node process must remain running for Discord interactions and events to work.
 
+## Welcome members and assign a role
+
+Open the welcome template, select the channel post and use the **Then** connector to add **Give a role**. Only join and boost events can assign roles. The boost event watches an existing cached member change from a non-booster to a booster.
+
+To opt in, add the IDs of ordinary community roles to `GLITCH_ROLE_IDS` in `.env`, separated by commas, and restart. Grant Glitch **Manage Roles** and place its highest role above those community roles. The default invite omits this permission. Check the channels each role unlocks. Glitch rejects managed roles, privileged permission flags and roles outside the allowlist.
+
+Use **If it fails** to attach a fallback to a channel post, DM, reaction or role assignment. Select **Test** and choose which action should fail to inspect the resulting path. A fallback replaces the normal continuation for that step.
+
 ## Reuse a workflow
 
 Select **Export feature** in the builder toolbar to download a valid workflow. From **New feature**, choose **Import** and select the Glitch JSON file. Imported features start switched off. Check the command name, messages, variables and channel destinations before enabling them. Exports contain the content you put into the editor, including channel IDs.
@@ -49,7 +57,7 @@ Select **Export feature** in the builder toolbar to download a valid workflow. F
 - **Check every destination before enabling a template.** For example, `/report` sends the submitted details to `mod-reports`. Create a staff-only channel, verify who can read it and set its channel ID in the workflow. A private reply protects only that reply. Separate channel posts remain visible to everyone with access.
 - Use a channel ID for sensitive destinations. Names must match exactly one sendable channel in the configured server. `current` selects the channel where the command was invoked.
 - Inputs such as `{option.suggestion}` are inserted as user-provided text. Glitch disables mention notifications, but messages can still contain links and Discord formatting. Restrict access to commands that forward user submissions. The builder does not moderate content.
-- Tests simulate the workflow. Real delivery can fail if a channel is missing, a permission is denied or a member blocks DMs. An action that fails stops subsequent steps. Earlier posts and reactions remain in Discord.
+- Tests simulate the workflow. Real delivery can fail if a channel is missing, a permission is denied or a member blocks DMs. An unhandled failure stops subsequent steps. Earlier posts and reactions remain in Discord.
 
 ## Local storage and recovery
 

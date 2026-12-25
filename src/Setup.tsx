@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { ArrowRight, Upload, X } from 'lucide-react'
-import { icons, names, uid } from './model'
+import { icons, names, uid, memberEvent } from './model'
 import { validate, type Flow, type Kind } from '../flow'
 
 const kinds: Kind[] = ['command', 'userMenu', 'messageMenu', 'join']
@@ -8,13 +8,13 @@ const hints = [
   'Members type a slash',
   'On a member profile',
   'On a message',
-  'When members join or leave',
+  'When members join, leave or boost',
 ]
 export default function Setup({ start, cancel }: { start: (flow: Flow) => void; cancel: () => void }) {
   const [kind, pick] = useState<Kind>('command')
   const [name, setName] = useState('')
   const [desc, setDesc] = useState('')
-  const event = kind === 'join' || kind === 'leave'
+  const event = memberEvent(kind)
   const slash = kind === 'command'
   const file = useRef<HTMLInputElement>(null)
   const [error, report] = useState('')
@@ -104,6 +104,7 @@ export default function Setup({ start, cancel }: { start: (flow: Flow) => void; 
             <select value={kind} onChange={(e) => pick(e.target.value as Kind)}>
               <option value="join">Member joins</option>
               <option value="leave">Member leaves</option>
+              <option value="boost">Member boosts</option>
             </select>
           </label>
         )}

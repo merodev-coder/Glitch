@@ -9,6 +9,8 @@ import {
   SmilePlus,
   Mail,
   GitBranch,
+  BadgePlus,
+  Gem,
 } from 'lucide-react'
 import type { Block, Flow, Kind } from '../flow'
 export type Page = 'home' | 'library' | 'builder' | 'help' | 'features' | 'activity' | 'site'
@@ -18,6 +20,7 @@ export type Bot = {
   invite?: string
   error?: string
   channels: { name: string; id: string }[]
+  roles?: { name: string; id: string }[]
 }
 export type Workspace = {
   revision: number
@@ -26,8 +29,9 @@ export type Workspace = {
   bot: Bot
 }
 export type Update = { flow: Flow } | { remove: string } | { retry: true }
-export const triggers: Kind[] = ['command', 'userMenu', 'messageMenu', 'join', 'leave']
-export const actions: Kind[] = ['send', 'reply', 'react', 'dm', 'condition']
+export const triggers: Kind[] = ['command', 'userMenu', 'messageMenu', 'join', 'leave', 'boost']
+export const actions: Kind[] = ['send', 'reply', 'react', 'dm', 'condition', 'role']
+export const memberEvent = (type: Kind) => ['join', 'leave', 'boost'].includes(type)
 export const names: Record<Kind, string> = {
   command: 'Slash command',
   userMenu: 'User menu',
@@ -39,6 +43,8 @@ export const names: Record<Kind, string> = {
   react: 'React',
   dm: 'DM the member',
   condition: 'Condition',
+  role: 'Give a role',
+  boost: 'Member boosts',
 }
 export const icons = {
   command: Slash,
@@ -51,6 +57,8 @@ export const icons = {
   react: SmilePlus,
   dm: Mail,
   condition: GitBranch,
+  role: BadgePlus,
+  boost: Gem,
 }
 export const uid = () => crypto.randomUUID()
 export const triggerOf = (flow: Flow) => flow.nodes.find((n) => triggers.includes(n.type))!
@@ -67,6 +75,9 @@ export function detail(n: Block) {
       return d.field + ' ' + d.operator + ' ' + d.value
     case 'command':
       return d.input !== 'none' ? '↳ ' + (d.inputName || 'text') + ' · ' + d.input : d.description
+    case 'role':
+      return d.role || 'Choose a role'
+    case 'boost':
     case 'join':
     case 'leave':
       return 'Server event'
@@ -79,6 +90,7 @@ export function detail(n: Block) {
 }
 export function newAction(type: Kind, event: boolean): Block {
   const defaults: Partial<Record<Kind, Block['data']>> = {
+    role: { role: '', reason: '' },
     send: { channel: event ? 'welcome' : 'current', message: '' },
     dm: { message: '' },
     reply: { private: 'true', message: '' },

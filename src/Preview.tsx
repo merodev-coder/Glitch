@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { AlertCircle, EyeOff, Hash, Mail, SlidersHorizontal } from 'lucide-react'
-import { run, validate, extraInputs, type Block, type Effect, type Flow } from '../flow'
-import { triggerOf, type Bot } from './model'
+import { run, canRecover, validate, extraInputs, type Block, type Effect, type Flow } from '../flow'
+import { triggerOf, memberEvent, names, type Bot } from './model'
 import './preview.css'
 
 type Props = { flow: Flow; bot: Bot }
@@ -71,7 +71,8 @@ function Simulation({ flow, bot, trigger }: Props & { trigger: Block }) {
     trigger.type === 'userMenu' ? 'Nova' : 'https://discord.com/channels/1/2/3',
   )
   const hasInput = trigger.type === 'command' && trigger.data.input !== 'none'
-  const interaction = trigger.type !== 'join' && trigger.type !== 'leave'
+  const interaction = !memberEvent(trigger.type)
+  const [failure, fail] = useState(-1)
   const member = '<@' + memberId + '>'
   const selected = '<@987654321098765432>'
   const mentions = new Map([
@@ -89,9 +90,22 @@ function Simulation({ flow, bot, trigger }: Props & { trigger: Block }) {
   }
 
   let posts: Post[] = []
+  let fallback: { index: number; label: string }[] = []
   let error = ''
   try {
-    posts = transcript(run(flow, context), interaction)
+    const normal = run(flow, context)
+    if (flow.edges.some((e) => e.port === 'fail')) {
+      fallback = normal.flatMap((effect, index) =>
+        canRecover(flow, context, index)
+          ? [{ index, label: index + 1 + ' · ' + names[effect.type] }]
+          : [],
+      )
+    }
+    const simulate = fallback.some((step) => step.index === failure)
+    const effects = simulate
+      ? run(flow, context, new Set([failure])).filter((_, i) => i !== failure)
+      : normal
+    posts = transcript(effects, interaction)
   } catch (e) {
     error = e instanceof Error ? e.message : 'Check the sample inputs.'
   }
@@ -136,6 +150,19 @@ function Simulation({ flow, bot, trigger }: Props & { trigger: Block }) {
           </label>
         )}
       </div>
+      {fallback.length > 0 && (
+        <label className="field">
+          Simulate a failed action
+          <select value={failure} onChange={(e) => fail(Number(e.target.value))}>
+            <option value={-1}>All actions succeed</option>
+            {fallback.map((step) => (
+              <option key={step.index} value={step.index}>
+                {step.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <details>
         <summary>
           <SlidersHorizontal size={13} /> Server and user ID
@@ -159,6 +186,13 @@ function Simulation({ flow, bot, trigger }: Props & { trigger: Block }) {
       ) : (
         <div className="sim-chat" aria-live="polite">
           {posts.map((post, index) => {
+            if (post.type === 'role')
+              return (
+                <div key={index} className="sim-destination">
+                  Give {name} the role{' '}
+                  {bot.roles?.find((r) => r.id === post.message)?.name || post.message}
+                </div>
+              )
             const to = !post.channel || post.channel === 'current' ? channel : post.channel
             const destination = bot.channels.find((c) => c.id === to)?.name ?? to
             return (

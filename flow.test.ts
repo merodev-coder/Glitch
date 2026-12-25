@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { extraInputs, run, validate, type Flow } from './flow.ts'
+import { canRecover, extraInputs, run, validate, type Flow } from './flow.ts'
 import { templates } from './templates.ts'
 
 const ctx = {
@@ -199,4 +199,87 @@ test('context menu actions use the selected target', () => {
   const bookmark = run(copy('bookmark'), { ...ctx, target: 'message link' })
   assert.equal(bookmark[0].type, 'dm')
   assert.ok(bookmark[0].message.endsWith('message link'))
+})
+
+test('boost events can post thanks, with the same channel restrictions as joins', () => {
+  const boost = copy('boost')
+  assert.deepEqual(run(boost, ctx), [
+    { type: 'send', channel: 'general', message: '🚀 Thanks for boosting **Studio**, <@12>!' },
+    { type: 'react', message: '💜' },
+  ])
+  boost.nodes[1].data.channel = 'current'
+  assert.match(validate(boost).join(), /specific channel/)
+  boost.nodes[1] = copy('rules').nodes[1]
+  assert.match(validate(boost).join(), /cannot use Reply/)
+})
+
+test('only join and boost events can grant a fixed role ID with a bounded reason', () => {
+  const flow = copy('welcome')
+  const role = '123456789012345678'
+  flow.nodes[1] = { ...flow.nodes[1], type: 'role', data: { role } }
+  assert.deepEqual(run(flow, ctx), [{ type: 'role', message: role }])
+  flow.nodes[0].type = 'boost'
+  const reason = 'New server boost'
+  flow.nodes[1].data.reason = reason
+  assert.deepEqual(run(flow, ctx), [{ type: 'role', message: role, reason }])
+  flow.nodes[1].data.reason = 'x'.repeat(257)
+  assert.match(validate(flow).join(), /256/)
+  for (const bad of ['', '{user}', '1'.repeat(16), '1'.repeat(21), '12345678901234567x']) {
+    flow.nodes[1].data = { role: bad }
+    assert.match(validate(flow).join(), /role or enter/)
+  }
+  flow.nodes[1].data = { role }
+  for (const id of ['goodbye', 'rules', 'bookmark', 'greet']) {
+    flow.nodes[0] = copy(id).nodes[0]
+    assert.match(validate(flow).join(), /Assign roles only/)
+  }
+})
+
+test('failed actions keep their index, switch branches and stop if no fallback is connected', () => {
+  const flow = copy('welcome')
+  flow.nodes.push(
+    { id: 'after', type: 'react', data: { emoji: '👋' }, x: 0, y: 312 },
+    { id: 'direct', type: 'dm', data: { message: 'Welcome, {user.name}!' }, x: 270, y: 312 },
+    { id: 'member', type: 'role', data: { role: '123456789012345678' }, x: 270, y: 468 },
+    { id: 'log', type: 'send', data: { channel: 'logs', message: 'Check permissions' }, x: 270, y: 624 },
+  )
+  flow.edges.push(
+    { id: 'e1', source: 'n1', target: 'after', port: 'then' },
+    { id: 'e2', source: 'n1', target: 'direct', port: 'fail' },
+    { id: 'e3', source: 'direct', target: 'member', port: 'fail' },
+    { id: 'e4', source: 'member', target: 'log', port: 'fail' },
+  )
+  assert.deepEqual(validate(flow), [])
+  const types = (...indices: number[]) => run(flow, ctx, new Set(indices)).map((e) => e.type)
+  assert.deepEqual(types(), ['send', 'react'])
+  assert.deepEqual(types(0), ['send', 'dm'])
+  assert.deepEqual(types(0, 1), ['send', 'dm', 'role'])
+  assert.deepEqual(types(0, 1, 2), ['send', 'dm', 'role', 'send'])
+  assert.equal(canRecover(flow, ctx, 0), true)
+  assert.equal(canRecover(flow, ctx, 1), false)
+  assert.equal(canRecover(flow, ctx, 1, new Set([0])), true)
+  assert.equal(canRecover(flow, ctx, 2, new Set([0, 1, 2])), true)
+  assert.equal(canRecover(flow, ctx, 4), false)
+  assert.equal(run(copy('suggest'), ctx, new Set([0])).length, 1)
+  flow.edges.push({ id: 'reactionFail', source: 'after', target: 'log', port: 'fail' })
+  assert.deepEqual(types(1), ['send', 'react', 'send'])
+})
+
+test('fail links obey the same cycle, send and duplicate port rules as normal paths', () => {
+  const flow = copy('suggest')
+  const fallback = { id: 'fallback', source: 'n1', target: 'n2', port: 'fail' as const }
+  flow.edges.push(fallback)
+  assert.match(validate(flow).join(), /before adding a reaction/)
+  fallback.target = 'n4'
+  assert.deepEqual(validate(flow), [])
+  flow.edges.push({ ...fallback, id: 'duplicate' })
+  assert.match(validate(flow).join(), /one block/)
+  flow.edges.pop()
+  fallback.source = 'n2'
+  fallback.target = 'n1'
+  assert.match(validate(flow).join(), /loop/)
+  for (const source of ['n0', 'n4']) {
+    fallback.source = source
+    assert.match(validate(flow).join(), /Invalid output/)
+  }
 })
