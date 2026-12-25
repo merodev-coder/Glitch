@@ -1,7 +1,7 @@
 import { useRef } from 'react'
 import { Bold, Italic, Underline, Strikethrough, Braces, Trash2 } from 'lucide-react'
 import { icons, names, triggers, type Bot } from './model'
-import type { Block } from '../flow'
+import { extraInputs, type Block } from '../flow'
 
 type Props = {
   block: Block
@@ -16,16 +16,24 @@ export default function Inspector({ block, start, bot, edit, remove }: Props) {
   const event = ['join', 'leave'].includes(start.type)
   const input = start.type === 'command' && start.data.input !== 'none'
   const variable = 'option.' + (start.data.inputName || 'text')
+  const extras = extraInputs(start)
   const variables = [
     'user',
     'user.name',
     'server',
     ...(!event ? ['channel'] : []),
-    ...(input ? [variable] : []),
+    ...(input ? [variable, ...extras.map((o) => 'option.' + o.name)] : []),
     ...(start.type.endsWith('Menu') ? ['target'] : []),
   ]
   const area = useRef<HTMLTextAreaElement>(null)
-  const set = (key: string, value: string) => edit({ ...d, [key]: value })
+  const set = (key: string, value: string) => {
+    if (key === 'input' && value === 'none' && extras.length) {
+      if (!confirm('Remove the additional text inputs?')) return
+      edit({ ...d, input: 'none', extraInputs: '[]' })
+    } else edit({ ...d, [key]: value })
+  }
+  const updateExtra = (i: number, patch: Partial<(typeof extras)[number]>) =>
+    set('extraInputs', JSON.stringify(extras.map((v, index) => (index === i ? { ...v, ...patch } : v))))
   function insert(value: string, wrap = false) {
     const el = area.current!
     const { selectionStart: a, selectionEnd: b, value: message } = el
@@ -86,6 +94,67 @@ export default function Inspector({ block, start, bot, edit, remove }: Props) {
               <small>
                 Use <code>{'{' + variable + '}'}</code> in your messages.
               </small>
+              {extras.map((o, i) => (
+                <div className="extra-input" key={i}>
+                  <div className="row spread">
+                    <strong>Input {i + 2}</strong>
+                    <button
+                      className="icon"
+                      title="Remove input"
+                      onClick={() =>
+                        set('extraInputs', JSON.stringify(extras.filter((_, j) => j !== i)))
+                      }
+                    >
+                      <Trash2 />
+                    </button>
+                  </div>
+                  <label className="field">
+                    Input name
+                    <input
+                      value={o.name}
+                      maxLength={32}
+                      onChange={(e) => updateExtra(i, { name: e.target.value })}
+                    />
+                  </label>
+                  <label className="field">
+                    What it asks for
+                    <input
+                      value={o.description}
+                      maxLength={100}
+                      onChange={(e) => updateExtra(i, { description: e.target.value })}
+                    />
+                  </label>
+                  <label className="row toggle">
+                    <input
+                      type="checkbox"
+                      checked={o.required}
+                      onChange={(e) => updateExtra(i, { required: e.target.checked })}
+                    />
+                    Required
+                  </label>
+                </div>
+              ))}
+              {extras.length < 9 && (
+                <button
+                  className="btn"
+                  style={{ marginTop: 16 }}
+                  onClick={() =>
+                    set(
+                      'extraInputs',
+                      JSON.stringify([
+                        ...extras,
+                        {
+                          name: 'input' + (extras.length + 2),
+                          description: 'Type your answer',
+                          required: false,
+                        },
+                      ]),
+                    )
+                  }
+                >
+                  + Add input
+                </button>
+              )}
             </>
           )}
         </>
