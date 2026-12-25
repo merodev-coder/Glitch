@@ -1,6 +1,6 @@
 import { useRef } from 'react'
 import { Bold, Italic, Underline, Strikethrough, Braces, Trash2 } from 'lucide-react'
-import { icons, names, triggers, type Bot } from './model'
+import { icons, names, triggers, memberEvent, type Bot } from './model'
 import { extraInputs, type Block } from '../flow'
 
 type Props = {
@@ -13,7 +13,7 @@ type Props = {
 export default function Inspector({ block, start, bot, edit, remove }: Props) {
   const { data: d, type } = block
   const Icon = icons[type]
-  const event = ['join', 'leave'].includes(start.type)
+  const event = memberEvent(start.type)
   const input = start.type === 'command' && start.data.input !== 'none'
   const variable = 'option.' + (start.data.inputName || 'text')
   const extras = extraInputs(start)
@@ -170,9 +170,35 @@ export default function Inspector({ block, start, bot, edit, remove }: Props) {
       )}
       {event && block.id === start.id && (
         <p>
-          This feature starts automatically when a member {type === 'join' ? 'joins' : 'leaves'} your
-          server.
+          This feature starts automatically when a member{' '}
+          {type === 'join' ? 'joins' : type === 'boost' ? 'starts boosting' : 'leaves'} your server.
         </p>
+      )}
+      {type === 'role' && (
+        <>
+          <label className="field">
+            Role ID
+            <input
+              value={d.role || ''}
+              list="roles"
+              inputMode="numeric"
+              onChange={(e) => set('role', e.target.value)}
+              placeholder="Choose a role or enter its ID"
+            />
+          </label>
+          <datalist id="roles">
+            {bot.roles?.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.name}
+              </option>
+            ))}
+          </datalist>
+          <small>
+            {bot.roles?.find((r) => r.id === d.role)?.name ||
+              'Add the role ID to GLITCH_ROLE_IDS in .env and restart. Glitch needs Manage Roles and a higher role.'}
+          </small>
+          {field('Audit log reason', 'reason', 'Optional', 256)}
+        </>
       )}
       {type === 'send' && (
         <>
