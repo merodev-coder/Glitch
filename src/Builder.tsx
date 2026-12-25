@@ -1,7 +1,7 @@
 import { useLayoutEffect, useState } from 'react'
-import { ArrowLeft, Play, Check, Undo2, Redo2, X, Workflow, Settings2 } from 'lucide-react'
+import { ArrowLeft, Play, Check, Undo2, Redo2, X, Settings2 } from 'lucide-react'
 import { validate, type Flow } from '../flow'
-import { triggerOf, names, type Bot } from './model'
+import { triggerOf, type Bot } from './model'
 import Canvas from './Canvas'
 import Inspector from './Inspector'
 import Preview from './Preview'
@@ -144,22 +144,6 @@ export default function Builder({ initial, bot, existing, save, back }: Props) {
         </button>
       </header>
       <div className="studio">
-        <aside className="outline">
-          <h3 className="row">
-            <Workflow /> Workflow
-          </h3>
-          {flow.nodes.map((n, i) => (
-            <button
-              className={n.id === selected && !test ? 'active' : ''}
-              key={n.id}
-              onClick={() => focus(n.id)}
-            >
-              <small>{String(i + 1).padStart(2, '0')}</small>
-              {names[n.type]}
-            </button>
-          ))}
-          <p>Use + below a block to add the next step. Drag between dots to reconnect.</p>
-        </aside>
         <Canvas flow={flow} change={change} selected={test ? undefined : selected} select={focus} />
         <aside className={'inspector ' + (show ? 'shown' : '')}>
           <div className="row spread panel-head">
