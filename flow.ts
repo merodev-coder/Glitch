@@ -19,7 +19,9 @@ export type Context = {
   channel: string
   userName?: string
   target?: string
+  options?: Record<string, string>
 }
+type Input = { name: string; description: string; required: boolean }
 export type Effect = {
   type: 'send' | 'reply' | 'react' | 'dm'
   message: string
@@ -42,10 +44,60 @@ function filled(value: unknown, max: number): value is string {
   return typeof value === 'string' && value.length <= max && value.trim() !== ''
 }
 
-function checkFields(block: Block, trigger: Block, errors: Set<string>) {
+function parseInputs(raw?: string): Input[] | null {
+  if (raw === undefined) return []
+  try {
+    const values: unknown = JSON.parse(raw)
+    if (!Array.isArray(values)) return null
+    const result: Input[] = []
+    for (const value of values) {
+      if (!record(value)) return null
+      const { name, description, required } = value
+      if (typeof name !== 'string' || typeof description !== 'string' || typeof required !== 'boolean')
+        return null
+      result.push({ name, description, required })
+    }
+    return result
+  } catch {
+    return null
+  }
+}
+
+export function extraInputs(block: Block): Input[] {
+  return parseInputs(block.data.extraInputs) ?? []
+}
+
+function checkInputs(trigger: Block, errors: Set<string>) {
+  const variables = new Set<string>()
+  const extras = parseInputs(trigger.data.extraInputs)
+  if (!extras) errors.add('Invalid extra input settings.')
+  const hasText = trigger.type === 'command' && ['required', 'optional'].includes(trigger.data.input)
+  if (!hasText) {
+    if (extras?.length) errors.add('Enable the primary command input before adding extra inputs.')
+    return variables
+  }
+  variables.add('text')
+  variables.add('option.' + (trigger.data.inputName || 'text'))
+  if (!extras) return variables
+  if (extras.length > 9) {
+    errors.add('Use up to 10 command inputs in total.')
+    return variables
+  }
+  for (const input of extras) {
+    if (!namePattern.test(input.name))
+      errors.add('Use 1–32 lowercase letters, digits, underscores or dashes for each extra input name.')
+    if (!filled(input.description, 100)) errors.add('Describe each extra input in 1–100 characters.')
+    const key = 'option.' + input.name
+    if (variables.has(key)) errors.add('Give each command input a unique name.')
+    variables.add(key)
+  }
+  return variables
+}
+
+function checkFields(block: Block, trigger: Block, errors: Set<string>, inputVariables: Set<string>) {
   const { type, data } = block
   const event = trigger.type === 'join' || trigger.type === 'leave'
-  const hasText = trigger.type === 'command' && ['required', 'optional'].includes(trigger.data.input)
+  const hasText = inputVariables.has('text')
   const menu = trigger.type === 'userMenu' || trigger.type === 'messageMenu'
 
   function checkVariables(value: string) {
@@ -53,7 +105,7 @@ function checkFields(block: Block, trigger: Block, errors: Set<string>) {
       if (['user', 'user.name', 'server'].includes(key)) continue
       if (key === 'target' && menu) continue
       if (key === 'channel' && !event) continue
-      if (hasText && (key === 'text' || key === 'option.' + (trigger.data.inputName || 'text'))) continue
+      if (inputVariables.has(key)) continue
       errors.add('Variable {' + key + '} is unavailable for this trigger.')
     }
   }
@@ -160,8 +212,9 @@ function inspect(flow: Flow) {
     ports[edge.port] = target
   }
   if (!exits.get(start.id)!.then) errors.add('Connect your trigger to an action.')
+  const inputVariables = checkInputs(start, errors)
   for (const block of nodes.values()) {
-    checkFields(block, start, errors)
+    checkFields(block, start, errors, inputVariables)
     const ports = exits.get(block.id)!
     if (block.type === 'condition' && (!ports.yes || !ports.no))
       errors.add('Connect both Yes and No branches.')
@@ -214,6 +267,12 @@ export function run(flow: Flow, ctx: Context): Effect[] {
     channel: ctx.channel,
     target: ctx.target ?? '',
     ['option.' + (start.data.inputName || 'text')]: ctx.text,
+  }
+  for (const { name, required } of extraInputs(start)) {
+    const value = ctx.options && Object.hasOwn(ctx.options, name) ? ctx.options[name] : ''
+    if (typeof value !== 'string' || (required && !value.trim()))
+      throw new Error('Enter a value for ' + name + '.')
+    variables['option.' + name] = value
   }
   const render = (value: string) => value.replace(placeholder, (_, key: string) => variables[key])
   const effects: Effect[] = []
