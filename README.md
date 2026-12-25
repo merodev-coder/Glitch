@@ -1,1 +1,70 @@
-hi
+# Glitch
+
+Glitch is a visual Discord bot builder for one server. Pick a template, connect actions, and test the result locally. The same workflow engine runs the saved features when you connect the bot to Discord.
+
+## Run locally
+
+Install **Node.js 24 or newer** with npm. From the repository root, run
+
+```sh
+npm ci
+npm run dev
+```
+
+Open [127.0.0.1:4173](http://127.0.0.1:4173). You can edit, test and save workflows without a Discord account or token. Keep the terminal open while using the app. Stop it with Ctrl+C.
+
+`npm run dev` type-checks the project, builds the site and starts the server. Run it again after changing source files. Use `npm start` to serve an existing build.
+
+## Try a suggestion box
+
+1. Open **Dashboard** → **Command library** and choose **Use template** on **/suggest**. Select the trigger to inspect the required **suggestion** input.
+2. Select **Send to a channel** and choose where ideas should go. The template posts the suggestion, adds two voting reactions, then privately confirms delivery.
+3. Choose **Test** and enter an example suggestion. The preview uses sample data and sends nothing to Discord.
+4. Switch the feature **Off** before saving if you want to keep it as a draft. Saving with **On** selected publishes it to the connected server. Features enabled offline sync when the bot connects.
+
+Use **+** below a block to add an action or condition. Drag between connection points to change the path. Both condition branches need destinations. Workflows accept one trigger, up to 64 blocks and no loops. Every block must be reachable. There is no script or custom code step.
+
+| Trigger | Available actions and inputs |
+| --- | --- |
+| Slash command | Accept one optional or required text input, or none. Send messages, reply privately or publicly, DM the caller and react to posts. |
+| User or message menu | Run from Discord’s Apps menu. `{target}` represents the selected member or a link to the selected message. |
+| Member joins or leaves | Post to a specific channel. New members can also receive a DM. These events have no reply or current channel. |
+
+Use **Condition** to compare a field with a value or check whether it is empty. Use **React** after **Send to a channel** to add an emoji to the last channel post on that path. Only one reply can run per path. A command without a reply gets a private completion notice.
+
+## Connect a Discord server
+
+1. Create a dedicated application in the [Discord Developer Portal](https://discord.com/developers/applications). On the **Bot** page, enable **Server Members Intent** for join and leave events. This build requests that [Gateway intent](https://docs.discord.com/developers/events/gateway#privileged-intents) on every connection. Leave **Interactions Endpoint URL** empty so Discord [delivers commands through the Gateway](https://docs.discord.com/developers/interactions/receiving-and-responding).
+2. Copy [.env.example](.env.example) to `.env` in the repository root. Set `DISCORD_TOKEN` to your bot token and `DISCORD_GUILD_ID` to the numeric server ID. To copy the ID, enable Developer Mode in Discord and right-click your server. Keep the token private. Never include it in a workflow, screenshot or commit.
+3. Restart the app, wait for the bot to sign in, then refresh the dashboard. In **Setup & docs**, use **Add to Discord** to authorize the bot for the configured server. The invite includes the `bot` and `applications.commands` scopes.
+4. In the intended channels, check **View Channel**, **Send Messages**, **Read Message History** and **Add Reactions**. Check channel-specific overrides as well as the bot role. See [Discord permissions](https://docs.discord.com/developers/topics/permissions).
+5. Test a simple enabled command such as **/rules** in a private test channel. Check **Activity** for the outcome. The Node process must remain running for Discord interactions and events to work.
+
+## Message visibility
+
+- **Check every destination before enabling a template.** For example, `/report` sends the submitted details to `mod-reports`. Create a staff-only channel, verify who can read it and set its channel ID in the workflow. A private reply protects only that reply. Separate channel posts remain visible to everyone with access.
+- Use a channel ID for sensitive destinations. Names must match exactly one sendable channel in the configured server. `current` selects the channel where the command was invoked.
+- Inputs such as `{option.suggestion}` are inserted as user-provided text. Glitch disables mention notifications, but messages can still contain links and Discord formatting. Restrict access to commands that forward user submissions. The builder does not moderate content.
+- Tests simulate the workflow. Real delivery can fail if a channel is missing, a permission is denied or a member blocks DMs. An action that fails stops subsequent steps. Earlier posts and reactions remain in Discord.
+
+## Local storage and recovery
+
+The dashboard binds to `127.0.0.1` and has no account login. Use it on a trusted computer. Anyone with local access can change the bot. Keep it off public networks and away from tunnels or public reverse proxies.
+
+| Setting | Default | Purpose |
+| --- | --- | --- |
+| `PORT` | `4173` | Local HTTP port |
+| `GLITCH_DATA` | `data` | Writable workspace folder. Use a separate private directory outside the repository if overriding this value. |
+
+Run one instance per workspace and bot. Back up the entire data folder with the process stopped. `workspace.json` holds workflow definitions and up to 5,000 run records with feature ID, timestamp and success status. The registry file records [Discord command](https://docs.discord.com/developers/interactions/application-commands) IDs separately for each bot and server. Keep both files together.
+
+Local changes persist before Discord sync. If sync fails, check the bot connection, channel access and data folder, then choose **Setup & docs** → **Retry sync**. Glitch refuses to overwrite a same-name command it cannot identify as its own. Rename the command on the trigger or restore the matching registry from backup and restart. If another tab saved first, reload before editing again.
+
+## Development checks
+
+```sh
+npm test
+npm run build
+```
+
+The tests cover graph validation, workflow execution, command ownership, mocked Discord delivery and an isolated local API. They require no live bot credentials. The build runs TypeScript checks and bundles the frontend in `dist/`.
