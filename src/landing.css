@@ -179,6 +179,25 @@
     clip-path: inset(43% 37% 0 36%);
     transition: transform 0.55s cubic-bezier(0.2, 0.8, 0.3, 1);
   }
+  @media (prefers-reduced-motion: no-preference) {
+    & .lp-hood {
+      animation: drift 5s ease-in-out infinite;
+    }
+    & .lp-hood::before,
+    & .lp-hood::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: inherit;
+      clip-path: inset(61% 37% 36% 36%);
+      animation: pixel-shift 6s steps(1) infinite;
+    }
+    & .lp-hood::after {
+      clip-path: inset(72% 37% 26% 36%);
+      animation-delay: 90ms;
+      animation-direction: reverse;
+    }
+  }
   & .lp-hero:has(.lp-cta:hover) .lp-hood,
   & .lp-hood:hover {
     transform: translateY(-1.1%);
@@ -497,5 +516,35 @@
     & .lp-hood:hover {
       transform: none;
     }
+  }
+}
+
+@keyframes drift {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  50% {
+    translate: 0 -0.65%;
+  }
+}
+@keyframes pixel-shift {
+  0%,
+  45%,
+  49%,
+  100% {
+    opacity: 0;
+  }
+  46% {
+    opacity: 0.95;
+    transform: translateX(-1.1%);
+  }
+  47% {
+    opacity: 0.7;
+    transform: translateX(0.65%);
+  }
+  48% {
+    opacity: 0.92;
+    transform: translateX(-0.35%);
   }
 }
