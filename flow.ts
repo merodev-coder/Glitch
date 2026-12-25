@@ -1,6 +1,7 @@
 export type Kind =
   | 'command'
   | 'join'
+  | 'boost'
   | 'leave'
   | 'userMenu'
   | 'messageMenu'
@@ -9,8 +10,9 @@ export type Kind =
   | 'react'
   | 'condition'
   | 'dm'
+  | 'role'
 export type Block = { id: string; type: Kind; x: number; y: number; data: Record<string, string> }
-export type Link = { id: string; source: string; target: string; port: 'then' | 'yes' | 'no' }
+export type Link = { id: string; source: string; target: string; port: 'then' | 'yes' | 'no' | 'fail' }
 export type Flow = { id: string; name: string; enabled: boolean; nodes: Block[]; edges: Link[] }
 export type Context = {
   user: string
@@ -23,14 +25,16 @@ export type Context = {
 }
 type Input = { name: string; description: string; required: boolean }
 export type Effect = {
-  type: 'send' | 'reply' | 'react' | 'dm'
+  type: 'send' | 'reply' | 'react' | 'dm' | 'role'
   message: string
   channel?: string
   private?: boolean
+  reason?: string
 }
 
-const triggers = new Set<Kind>(['command', 'join', 'leave', 'userMenu', 'messageMenu'])
-const actions = new Set<Kind>(['send', 'reply', 'react', 'condition', 'dm'])
+const triggers = new Set<Kind>(['command', 'join', 'boost', 'leave', 'userMenu', 'messageMenu'])
+const recoverable = new Set<Kind>(['send', 'react', 'dm', 'role'])
+const actions = new Set<Kind>([...recoverable, 'reply', 'condition'])
 const fields = ['text', 'server', 'channel', 'user']
 const namePattern = /^[a-z0-9_-]{1,32}$/
 const placeholder = /\{([a-zA-Z0-9_.-]+)\}/g
@@ -96,7 +100,8 @@ function checkInputs(trigger: Block, errors: Set<string>) {
 
 function checkFields(block: Block, trigger: Block, errors: Set<string>, inputVariables: Set<string>) {
   const { type, data } = block
-  const event = trigger.type === 'join' || trigger.type === 'leave'
+  const currentMember = trigger.type === 'join' || trigger.type === 'boost'
+  const event = currentMember || trigger.type === 'leave'
   const hasText = inputVariables.has('text')
   const menu = trigger.type === 'userMenu' || trigger.type === 'messageMenu'
 
@@ -133,6 +138,11 @@ function checkFields(block: Block, trigger: Block, errors: Set<string>, inputVar
     if (event && data.channel === 'current') errors.add('Select a specific channel for a member event.')
   }
   if (type === 'dm' && trigger.type === 'leave') errors.add('Cannot message a member after they leave.')
+  if (type === 'role') {
+    if (!currentMember) errors.add('Assign roles only when a member joins or boosts the server.')
+    if (!/^\d{17,20}$/.test(data.role ?? '')) errors.add('Choose a role or enter its 17–20 digit ID.')
+    if (data.reason?.length > 256) errors.add('Use up to 256 characters for the role assignment reason.')
+  }
   if (type === 'send' || type === 'dm' || type === 'reply') {
     if (!filled(data.message, 2000)) errors.add('Write a message of 1–2,000 characters.')
     else checkVariables(data.message)
@@ -205,9 +215,11 @@ function inspect(flow: Flow) {
     if (!source || !target || target === start)
       return fail('A connection must go from an existing block to an action.')
     const ports = exits.get(source.id)!
-    if (source.type === 'condition' ? !['yes', 'no'].includes(edge.port) : edge.port !== 'then') {
-      return fail('Invalid output for this block.')
-    }
+    const allowed =
+      source.type === 'condition'
+        ? edge.port === 'yes' || edge.port === 'no'
+        : edge.port === 'then' || (edge.port === 'fail' && recoverable.has(source.type))
+    if (!allowed) return fail('Invalid output for this block.')
     if (ports[edge.port]) return fail('Each output can connect to just one block.')
     ports[edge.port] = target
   }
@@ -238,8 +250,9 @@ function inspect(flow: Flow) {
     if (type === 'react' && !sent) errors.add('Send a channel message before adding a reaction.')
     if (type === 'reply' && replied) errors.add('Use only one reply on each path.')
     active.add(id)
-    for (const child of Object.values(exits.get(id)!))
-      visit(child, sent || type === 'send', replied || type === 'reply')
+    // Reactions target the last successful channel post, even along a fallback.
+    for (const [port, child] of Object.entries(exits.get(id)!))
+      visit(child, sent || (type === 'send' && port !== 'fail'), replied || type === 'reply')
     active.delete(id)
   }
   visit(start, false, false)
@@ -252,8 +265,24 @@ export function validate(flow: Flow): string[] {
   return [...inspect(flow).errors]
 }
 
+// Only actions count toward an effect index. A failed action stays in the trace,
+// so a delivery adapter can resume at the next index without replaying it.
+export function run(flow: Flow, ctx: Context, failures = new Set<number>()): Effect[] {
+  return plan(flow, ctx, failures).effects
+}
+
+export function canRecover(
+  flow: Flow,
+  ctx: Context,
+  index: number,
+  failures = new Set<number>(),
+): boolean {
+  if (!Number.isInteger(index) || index < 0) return false
+  return plan(flow, ctx, failures, index).hasFallback
+}
+
 // Compile only the chosen path. Substitutions are literal, single-pass and never executed.
-export function run(flow: Flow, ctx: Context): Effect[] {
+function plan(flow: Flow, ctx: Context, failures: Set<number>, stopAt?: number) {
   const { errors, exits, start } = inspect(flow)
   if (errors.size || !start) throw new Error([...errors].join(' '))
   if (start.type === 'command' && start.data.input === 'required' && !ctx.text.trim()) {
@@ -294,15 +323,19 @@ export function run(flow: Flow, ctx: Context): Effect[] {
       block = result ? ports.yes : ports.no
       continue
     }
+    const index = effects.length
+    if (index === stopAt) return { effects, hasFallback: !!ports.fail }
     if (type === 'react') effects.push({ type, message: data.emoji })
-    else if (type === 'send' || type === 'reply' || type === 'dm') {
+    else if (type === 'role') {
+      effects.push({ type, message: data.role, ...(data.reason ? { reason: data.reason } : {}) })
+    } else if (type === 'send' || type === 'reply' || type === 'dm') {
       const message = render(data.message)
       if (!filled(message, 2000)) throw new Error('The resulting message must be 1–2,000 characters.')
       if (type === 'send') effects.push({ type, message, channel: data.channel })
       else if (type === 'reply') effects.push({ type, message, private: data.private === 'true' })
       else effects.push({ type, message })
     }
-    block = ports.then
+    block = failures.has(index) ? ports.fail : ports.then
   }
-  return effects
+  return { effects, hasFallback: false }
 }
