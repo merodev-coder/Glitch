@@ -1,5 +1,5 @@
 import { useLayoutEffect, useState } from 'react'
-import { ArrowLeft, Play, Check, Undo2, Redo2, X, Settings2 } from 'lucide-react'
+import { ArrowLeft, Download, Play, Check, Undo2, Redo2, X, Settings2 } from 'lucide-react'
 import { validate, type Flow } from '../flow'
 import { triggerOf, type Bot } from './model'
 import Canvas from './Canvas'
@@ -61,6 +61,15 @@ export default function Builder({ initial, bot, existing, save, back }: Props) {
       pending(false)
     }
   }
+  function download() {
+    const anchor = document.createElement('a')
+    anchor.href = URL.createObjectURL(
+      new Blob([JSON.stringify({ ...flow, enabled: false })], { type: 'application/json' }),
+    )
+    anchor.download = (flow.name.replace(/[^a-z0-9_-]+/gi, '-') || 'feature') + '.glitch.json'
+    anchor.click()
+    setTimeout(() => URL.revokeObjectURL(anchor.href), 1000)
+  }
   function remove() {
     if (!block || block === start) return
     const next = flow.edges.find((e) => e.source === block.id && e.port === 'then')
@@ -119,6 +128,9 @@ export default function Builder({ initial, bot, existing, save, back }: Props) {
           }}
         >
           <Redo2 />
+        </button>
+        <button className="icon" title="Export feature" disabled={!!issues.length} onClick={download}>
+          <Download />
         </button>
         <label className="row toggle">
           <input
