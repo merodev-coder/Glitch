@@ -44,9 +44,10 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.sidebar button svg:last-child,
+.server svg,
+.connect svg:last-child,
 .sidebar button small,
-.shortcut svg:last-child {
+.shortcut:not(.create) svg:last-child {
   margin-left: auto;
 }
 .dot {
@@ -91,6 +92,7 @@
   color: #e2c0ff;
 }
 .workarea {
+  overflow-x: clip;
   flex: 1;
   min-width: 0;
 }
@@ -132,6 +134,7 @@
   padding: 0 0 7px;
 }
 .home-title img {
+  border-radius: 50%;
   margin-bottom: 10px;
   filter: drop-shadow(0 0 22px #b77df52e);
 }
