@@ -40,6 +40,10 @@ Use **Condition** to compare a field with a value or check whether it is empty. 
 4. In the intended channels, check **View Channel**, **Send Messages**, **Read Message History** and **Add Reactions**. Check channel-specific overrides as well as the bot role. See [Discord permissions](https://docs.discord.com/developers/topics/permissions).
 5. Test a simple enabled command such as **/rules** in a private test channel. Check **Activity** for the outcome. The Node process must remain running for Discord interactions and events to work.
 
+## Reuse a workflow
+
+Select **Export feature** in the builder toolbar to download a valid workflow. From **New feature**, choose **Import** and select the Glitch JSON file. Imported features start switched off. Check the command name, messages, variables and channel destinations before enabling them. Exports contain the content you put into the editor, including channel IDs.
+
 ## Message visibility
 
 - **Check every destination before enabling a template.** For example, `/report` sends the submitted details to `mod-reports`. Create a staff-only channel, verify who can read it and set its channel ID in the workflow. A private reply protects only that reply. Separate channel posts remain visible to everyone with access.
@@ -68,3 +72,5 @@ npm run build
 ```
 
 The tests cover graph validation, workflow execution, command ownership, mocked Discord delivery and an isolated local API. They require no live bot credentials. The build runs TypeScript checks and bundles the frontend in `dist/`.
+
+After building, run `node smoke.mjs` with Chrome installed for the desktop and mobile browser checks. These use an isolated workspace on port 43819 and write screenshots to `.test-artifacts/`.
