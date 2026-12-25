@@ -1,7 +1,7 @@
-import { useState } from 'react'
-import { ArrowRight, X } from 'lucide-react'
+import { useRef, useState } from 'react'
+import { ArrowRight, Upload, X } from 'lucide-react'
 import { icons, names, uid } from './model'
-import type { Flow, Kind } from '../flow'
+import { validate, type Flow, type Kind } from '../flow'
 
 const kinds: Kind[] = ['command', 'userMenu', 'messageMenu', 'join']
 const hints = [
@@ -16,6 +16,38 @@ export default function Setup({ start, cancel }: { start: (flow: Flow) => void; 
   const [desc, setDesc] = useState('')
   const event = kind === 'join' || kind === 'leave'
   const slash = kind === 'command'
+  const file = useRef<HTMLInputElement>(null)
+  const [error, report] = useState('')
+  async function readTemplate(source: File) {
+    if (source.size > 256000) {
+      report('Choose a Glitch file under 256 KB.')
+      return
+    }
+    try {
+      const flow: Flow = JSON.parse(await source.text())
+      const errors = validate(flow)
+      if (errors.length) {
+        report(errors[0])
+        return
+      }
+      // Use fresh IDs so the import can never overwrite a saved feature.
+      const ids = new Map(flow.nodes.map((n) => [n.id, uid()]))
+      start({
+        id: uid(),
+        name: flow.name,
+        enabled: false,
+        nodes: flow.nodes.map(({ id, type, data, x, y }) => ({ id: ids.get(id)!, type, data, x, y })),
+        edges: flow.edges.map(({ source, target, port }) => ({
+          id: uid(),
+          source: ids.get(source)!,
+          target: ids.get(target)!,
+          port,
+        })),
+      })
+    } catch {
+      report('Choose a valid Glitch feature file.')
+    }
+  }
   return (
     <div className="shade">
       <form
@@ -100,7 +132,28 @@ export default function Setup({ start, cancel }: { start: (flow: Flow) => void; 
             />
           </label>
         )}
-        <div className="row end">
+        {error && (
+          <div role="alert" className="warn">
+            {error}
+          </div>
+        )}
+        <div className="row end wrap">
+          <input
+            type="file"
+            hidden
+            accept=".json"
+            ref={file}
+            onChange={(e) => {
+              const source = e.target.files?.[0]
+              if (source) void readTemplate(source)
+              e.target.value = ''
+            }}
+          />
+          <button type="button" className="btn" onClick={() => file.current?.click()}>
+            <Upload />
+            Import
+          </button>
+          <div className="grow" />
           <button className="btn" type="button" onClick={cancel}>
             Cancel
           </button>
