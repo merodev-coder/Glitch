@@ -1,0 +1,291 @@
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import {
+  ApplicationCommandOptionType,
+  ApplicationCommandType,
+  Client,
+  Events,
+  GatewayIntentBits,
+  MessageFlags,
+  OAuth2Scopes,
+  Partials,
+  PermissionFlagsBits,
+  type ApplicationCommandData,
+  type CommandInteraction,
+  type Guild,
+  type GuildMember,
+  type Message,
+  type PartialGuildMember,
+  type User,
+} from 'discord.js'
+import { run, validate, type Block, type Effect, type Flow } from './flow.ts'
+
+function commandFor({ type, data }: Block): ApplicationCommandData | undefined {
+  const name = data.name
+  if (type === 'userMenu') return { type: ApplicationCommandType.User, name }
+  if (type === 'messageMenu') return { type: ApplicationCommandType.Message, name }
+  if (type !== 'command') return
+  return {
+    type: ApplicationCommandType.ChatInput,
+    name,
+    description: data.description,
+    options:
+      data.input === 'optional' || data.input === 'required'
+        ? [
+            {
+              type: ApplicationCommandOptionType.String,
+              name: data.inputName || 'text',
+              description: data.inputDescription || 'Your message',
+              required: data.input === 'required',
+            },
+          ]
+        : [],
+  }
+}
+
+const commandKey = (type: number, name: string) => `${type}:${name}`
+class CommandConflict extends Error {}
+
+// Discord's create endpoint upserts by name. Check ownership before creating
+// and never use a bulk replace, which would delete unrelated commands.
+export async function syncCommands(
+  guild: Guild,
+  flows: Flow[],
+  managed: Set<string>,
+  persist: () => void,
+) {
+  const existing = await guild.commands.fetch()
+  const desired = new Map<string, ApplicationCommandData>()
+  for (const flow of flows) {
+    if (!flow.enabled) continue
+    if (validate(flow).length) throw new Error('Invalid enabled workflow')
+    for (const block of flow.nodes) {
+      const spec = commandFor(block)
+      if (!spec) continue
+      const key = commandKey(spec.type!, spec.name)
+      if (desired.has(key)) throw new CommandConflict(`Duplicate command “${spec.name}”.`)
+      desired.set(key, spec)
+    }
+  }
+  for (const cmd of existing.values()) {
+    if (!managed.has(cmd.id) && desired.has(commandKey(cmd.type, cmd.name))) {
+      throw new CommandConflict(`“${cmd.name}” already exists outside Glitch. Choose a different name.`)
+    }
+  }
+  for (const id of managed) if (!existing.has(id)) managed.delete(id)
+  persist()
+  for (const [key, spec] of desired) {
+    const current = existing.find((cmd) => commandKey(cmd.type, cmd.name) === key)
+    if (current) {
+      if (!current.equals(spec)) await current.edit(spec)
+    } else {
+      const created = await guild.commands.create(spec)
+      managed.add(created.id)
+      persist()
+    }
+  }
+  for (const cmd of existing.values()) {
+    if (managed.has(cmd.id) && !desired.has(commandKey(cmd.type, cmd.name))) {
+      await cmd.delete()
+      managed.delete(cmd.id)
+      persist()
+    }
+  }
+}
+
+function destination(guild: Guild, channel?: string, current?: string) {
+  if (!channel) return
+  const channels = guild.channels.cache
+  if (channel === 'current') return current && channels.get(current)
+  if (/^\d{17,20}$/.test(channel)) return channels.get(channel)
+  const matches = channels.filter((c) => c.name === channel && !c.isThread() && c.isSendable())
+  return matches.size === 1 ? matches.first() : undefined
+}
+
+export async function deliver(
+  guild: Guild,
+  user: User,
+  effects: Effect[],
+  interaction?: CommandInteraction,
+) {
+  const reply = effects.find((e) => e.type === 'reply')
+  // Acknowledge immediately. Discord fixes reply visibility at defer time.
+  await interaction?.deferReply(reply && !reply.private ? {} : { flags: MessageFlags.Ephemeral })
+  let sent: Message | undefined
+  for (const action of effects) {
+    const payload = { content: action.message, allowedMentions: { parse: [] } }
+    switch (action.type) {
+      case 'send': {
+        const channel = destination(guild, action.channel, interaction?.channelId)
+        if (!channel || !channel.isSendable()) throw new Error('Missing or ambiguous destination')
+        sent = await channel.send(payload)
+        break
+      }
+      case 'dm':
+        await user.send(payload)
+        break
+      case 'react':
+        if (!sent) throw new Error('No message to react to')
+        await sent.react(action.message)
+        break
+      case 'reply':
+        if (!interaction) throw new Error('No interaction to reply to')
+        await interaction.editReply(payload)
+        break
+    }
+  }
+  if (interaction && !reply)
+    await interaction.editReply(effects.length ? 'Done.' : 'No actions matched.')
+}
+
+export function startDiscord(getFlows: () => Flow[], record: (id: string, ok: boolean) => void) {
+  const token = process.env.DISCORD_TOKEN?.trim()
+  const guildId = process.env.DISCORD_GUILD_ID?.trim() || ''
+  const client = new Client({
+    intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers],
+    partials: [Partials.GuildMember],
+    allowedMentions: { parse: [] },
+  })
+  let error: string | undefined
+  let managed: Set<string> | undefined
+  const getGuild = () => (client.isReady() ? client.guilds.cache.get(guildId) : undefined)
+
+  function status() {
+    const guild = getGuild()
+    const invite = client.isReady()
+      ? client.generateInvite({
+          scopes: [OAuth2Scopes.Bot, OAuth2Scopes.ApplicationsCommands],
+          permissions: [
+            PermissionFlagsBits.ViewChannel,
+            PermissionFlagsBits.SendMessages,
+            PermissionFlagsBits.ReadMessageHistory,
+            PermissionFlagsBits.AddReactions,
+          ],
+          guild: guildId,
+          disableGuildSelect: true,
+        })
+      : undefined
+    return {
+      connected: !!guild?.available,
+      server: guild?.name || 'Local workspace',
+      invite,
+      error,
+      channels:
+        guild?.channels.cache
+          .filter((c) => c.isSendable() && !c.isThread())
+          .map((c) => ({ id: c.id, name: c.name })) ?? [],
+    }
+  }
+
+  async function update() {
+    const guild = getGuild()
+    if (!client.isReady()) return
+    if (!guild?.available) {
+      error = 'Invite Glitch to the configured server or check the server ID.'
+      return
+    }
+    try {
+      const file = `data/commands-${client.user.id}-${guildId}.json`
+      mkdirSync('data', { recursive: true })
+      managed ??= new Set<string>(existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : [])
+      await syncCommands(guild, getFlows(), managed, () => {
+        writeFileSync(file + '.tmp', JSON.stringify([...managed!]))
+        renameSync(file + '.tmp', file)
+      })
+      error = undefined
+    } catch (reason) {
+      error =
+        reason instanceof CommandConflict
+          ? reason.message
+          : 'Discord sync failed. Check server access and save again.'
+    }
+  }
+  let pending = Promise.resolve()
+  function sync() {
+    pending = pending.then(update)
+    return pending
+  }
+
+  async function execute(flow: Flow, guild: Guild, user: User, interaction?: CommandInteraction) {
+    let ok = false
+    try {
+      const trigger = flow.nodes.find((n) => n.type === 'command')
+      const effects = run(flow, {
+        server: guild.name,
+        user: `<@${user.id}>`,
+        userName: user.username,
+        channel:
+          interaction?.channel && 'name' in interaction.channel ? (interaction.channel.name ?? '') : '',
+        text: interaction?.isChatInputCommand()
+          ? (interaction.options.getString(trigger?.data.inputName || 'text') ?? '')
+          : '',
+        target: interaction?.isUserContextMenuCommand()
+          ? `<@${interaction.targetId}>`
+          : interaction?.isMessageContextMenuCommand()
+            ? interaction.targetMessage.url
+            : '',
+      })
+      await deliver(guild, user, effects, interaction)
+      ok = true
+    } catch {
+      if (interaction) {
+        const content = 'Glitch could not finish this workflow. Check its settings and bot permissions.'
+        const message = { content, flags: MessageFlags.Ephemeral as const }
+        const alert = interaction.replied
+          ? interaction.followUp(message)
+          : interaction.deferred
+            ? interaction.editReply(content)
+            : interaction.reply(message)
+        await alert.catch(() => {})
+      }
+    }
+    record(flow.id, ok)
+  }
+
+  client.on(Events.InteractionCreate, async (event) => {
+    if (
+      !event.isCommand() ||
+      !event.inCachedGuild() ||
+      event.guildId !== guildId ||
+      event.commandGuildId !== guildId ||
+      !managed?.has(event.commandId)
+    )
+      return
+    const flow = getFlows().find(
+      (f) =>
+        f.enabled &&
+        f.nodes.some((block) => {
+          const spec = commandFor(block)
+          return spec?.type === event.commandType && spec.name === event.commandName
+        }),
+    )
+    if (flow) await execute(flow, event.guild, event.user, event)
+    else
+      await event
+        .reply({ content: 'This command is disabled.', flags: MessageFlags.Ephemeral })
+        .catch(() => {})
+  })
+  async function memberEvent(member: GuildMember | PartialGuildMember, type: 'join' | 'leave') {
+    if (member.guild.id !== guildId) return
+    for (const flow of getFlows()) {
+      if (flow.enabled && flow.nodes.some((n) => n.type === type))
+        await execute(flow, member.guild, member.user)
+    }
+  }
+  client.on(Events.GuildMemberAdd, (m) => memberEvent(m, 'join'))
+  client.on(Events.GuildMemberRemove, (m) => memberEvent(m, 'leave'))
+  client.on(Events.ClientReady, sync)
+  client.on(Events.GuildCreate, (guild) => {
+    if (guild.id === guildId) void sync()
+  })
+  client.on(Events.Error, () => {
+    error = 'Discord connection error.'
+  })
+
+  if (token && /^\d{17,20}$/.test(guildId)) {
+    void client.login(token).catch(() => {
+      error = 'Discord login failed. Check the token and Server Members Intent, then restart.'
+    })
+  } else if (token || guildId)
+    error = 'Set both DISCORD_TOKEN and a valid DISCORD_GUILD_ID, then restart.'
+  return { status, sync }
+}
