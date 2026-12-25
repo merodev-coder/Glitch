@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import {
   ApplicationCommandOptionType,
   ApplicationCommandType,
@@ -45,6 +46,31 @@ function commandFor({ type, data }: Block): ApplicationCommandData | undefined {
 const commandKey = (type: number, name: string) => `${type}:${name}`
 class CommandConflict extends Error {}
 
+export function commandRegistry(application: string, guild: string) {
+  const dir = process.env.GLITCH_DATA || 'data'
+  const file = join(dir, `commands-${application}-${guild}.json`)
+  mkdirSync(dir, { recursive: true })
+  let ids: unknown = []
+  if (existsSync(file)) {
+    try {
+      ids = JSON.parse(readFileSync(file, 'utf8'))
+    } catch {
+      throw new CommandConflict(
+        'Cannot read the command registry. Check the data folder or restore a backup.',
+      )
+    }
+  }
+  if (!Array.isArray(ids) || !ids.every((id) => typeof id === 'string' && /^\d{17,20}$/.test(id))) {
+    throw new CommandConflict('Invalid command registry. Restore a backup before syncing.')
+  }
+  const managed = new Set<string>(ids)
+  function persist() {
+    writeFileSync(file + '.tmp', JSON.stringify([...managed]), { mode: 0o600 })
+    renameSync(file + '.tmp', file)
+  }
+  return { managed, persist }
+}
+
 // Discord's create endpoint upserts by name. Check ownership before creating
 // and never use a bulk replace, which would delete unrelated commands.
 export async function syncCommands(
@@ -73,6 +99,14 @@ export async function syncCommands(
   }
   for (const id of managed) if (!existing.has(id)) managed.delete(id)
   persist()
+  // Retire disabled commands before adding replacements, even at the guild limit.
+  for (const cmd of existing.values()) {
+    if (managed.has(cmd.id) && !desired.has(commandKey(cmd.type, cmd.name))) {
+      await cmd.delete()
+      managed.delete(cmd.id)
+      persist()
+    }
+  }
   for (const [key, spec] of desired) {
     const current = existing.find((cmd) => commandKey(cmd.type, cmd.name) === key)
     if (current) {
@@ -80,13 +114,6 @@ export async function syncCommands(
     } else {
       const created = await guild.commands.create(spec)
       managed.add(created.id)
-      persist()
-    }
-  }
-  for (const cmd of existing.values()) {
-    if (managed.has(cmd.id) && !desired.has(commandKey(cmd.type, cmd.name))) {
-      await cmd.delete()
-      managed.delete(cmd.id)
       persist()
     }
   }
@@ -146,7 +173,7 @@ export function startDiscord(getFlows: () => Flow[], record: (id: string, ok: bo
     allowedMentions: { parse: [] },
   })
   let error: string | undefined
-  let managed: Set<string> | undefined
+  let registry: ReturnType<typeof commandRegistry> | undefined
   const getGuild = () => (client.isReady() ? client.guilds.cache.get(guildId) : undefined)
 
   function status() {
@@ -184,19 +211,14 @@ export function startDiscord(getFlows: () => Flow[], record: (id: string, ok: bo
       return
     }
     try {
-      const file = `data/commands-${client.user.id}-${guildId}.json`
-      mkdirSync('data', { recursive: true })
-      managed ??= new Set<string>(existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : [])
-      await syncCommands(guild, getFlows(), managed, () => {
-        writeFileSync(file + '.tmp', JSON.stringify([...managed!]))
-        renameSync(file + '.tmp', file)
-      })
+      registry ??= commandRegistry(client.user.id, guildId)
+      await syncCommands(guild, getFlows(), registry.managed, registry.persist)
       error = undefined
     } catch (reason) {
       error =
         reason instanceof CommandConflict
           ? reason.message
-          : 'Discord sync failed. Check server access and save again.'
+          : 'Discord sync failed. Check server access and the data folder, then retry.'
     }
   }
   let pending = Promise.resolve()
@@ -247,7 +269,7 @@ export function startDiscord(getFlows: () => Flow[], record: (id: string, ok: bo
       !event.inCachedGuild() ||
       event.guildId !== guildId ||
       event.commandGuildId !== guildId ||
-      !managed?.has(event.commandId)
+      !registry?.managed.has(event.commandId)
     )
       return
     const flow = getFlows().find(
@@ -274,8 +296,15 @@ export function startDiscord(getFlows: () => Flow[], record: (id: string, ok: bo
   client.on(Events.GuildMemberAdd, (m) => memberEvent(m, 'join'))
   client.on(Events.GuildMemberRemove, (m) => memberEvent(m, 'leave'))
   client.on(Events.ClientReady, sync)
-  client.on(Events.GuildCreate, (guild) => {
+  function syncGuild(guild: Guild) {
     if (guild.id === guildId) void sync()
+  }
+  client.on(Events.GuildCreate, syncGuild)
+  client.on(Events.GuildAvailable, syncGuild)
+  client.on(Events.GuildDelete, syncGuild)
+  client.on(Events.ShardDisconnect, (event) => {
+    if (event.code === 4014)
+      error = 'Enable Server Members Intent in the Discord Developer Portal, then restart.'
   })
   client.on(Events.Error, () => {
     error = 'Discord connection error.'

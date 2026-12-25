@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync, rmdirSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import test from 'node:test'
 import {
   ApplicationCommandType,
@@ -8,7 +11,7 @@ import {
   type Guild,
   type User,
 } from 'discord.js'
-import { deliver, syncCommands } from './discord.ts'
+import { commandRegistry, deliver, syncCommands } from './discord.ts'
 import type { Flow } from './flow.ts'
 
 const suggest: Flow = {
@@ -65,6 +68,69 @@ test('a command owned by another integration cannot be overwritten', async () =>
     syncCommands(guild, [suggest], new Set(), () => {}),
     /outside Glitch/,
   )
+})
+
+test('command ownership follows GLITCH_DATA, persists per server and rejects a damaged registry', (t) => {
+  const original = process.env.GLITCH_DATA
+  const dir = mkdtempSync(join(tmpdir(), 'glitch-registry-'))
+  const file = join(dir, 'commands-app-server.json')
+  t.after(() => {
+    if (original === undefined) delete process.env.GLITCH_DATA
+    else process.env.GLITCH_DATA = original
+    rmSync(file, { force: true })
+    rmSync(file + '.tmp', { force: true })
+    rmdirSync(dir)
+  })
+  process.env.GLITCH_DATA = dir
+  const registry = commandRegistry('app', 'server')
+  registry.managed.add('123456789012345678')
+  registry.persist()
+  assert.deepEqual(commandRegistry('app', 'server').managed, registry.managed)
+  assert.equal(commandRegistry('app', 'another').managed.size, 0)
+  writeFileSync(file, '{"wrong":"format"}')
+  assert.throws(() => commandRegistry('app', 'server'), /Invalid command registry/)
+})
+
+test('a retry after partial registration edits only changed commands and creates no duplicates', async () => {
+  const second = structuredClone(suggest)
+  second.id = 'feedback'
+  second.nodes[0].data.name = 'feedback'
+  const update = test.mock.fn()
+  const created = {
+    id: 'one',
+    name: 'suggest',
+    type: ApplicationCommandType.ChatInput,
+    equals: () => true,
+    edit: update,
+  }
+  const existing = new Collection<string, typeof created>()
+  const create = test.mock.fn((spec: { name: string }) => {
+    if (spec.name === 'suggest') {
+      existing.set('one', created)
+      return created
+    }
+    throw new Error('Interrupted')
+  })
+  const guild = { commands: { fetch: () => existing.clone(), create } } as unknown as Guild
+  const owned = new Set(['missing'])
+  let snapshot: string[] = []
+  const save = () => {
+    snapshot = [...owned]
+  }
+  await assert.rejects(syncCommands(guild, [suggest, second], owned, save), /Interrupted/)
+  assert.deepEqual(snapshot, ['one'])
+  const edited = test.mock.fn()
+  existing.set('two', { ...created, name: 'feedback', id: 'two', equals: () => false, edit: edited })
+  // A command created elsewhere in the meantime must not be adopted.
+  await assert.rejects(syncCommands(guild, [suggest, second], owned, save), /outside Glitch/)
+  assert.equal(edited.mock.callCount(), 0)
+  existing.delete('two')
+  await syncCommands(guild, [suggest], owned, save)
+  assert.equal(update.mock.callCount(), 0)
+  created.equals = () => false
+  await syncCommands(guild, [suggest], owned, save)
+  assert.equal(update.mock.callCount(), 1)
+  assert.equal(create.mock.callCount(), 2)
 })
 
 test('suggestion posts, reactions, and a private reply are delivered in order without pings', async () => {
