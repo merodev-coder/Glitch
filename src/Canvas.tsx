@@ -1,0 +1,217 @@
+import {
+  Background,
+  Controls,
+  Handle,
+  Position,
+  ReactFlow,
+  type Node,
+  type NodeProps,
+  type ReactFlowInstance,
+} from '@xyflow/react'
+import '@xyflow/react/dist/style.css'
+import { useRef, useState } from 'react'
+import { Plus, X, Search } from 'lucide-react'
+import { type Block, type Flow, type Kind, type Link } from '../flow'
+import { icons, names, title, detail, actions, triggers, uid, newAction, triggerOf } from './model'
+
+type Port = Link['port']
+type Visual = Node<{ block: Block; ports: Port[]; add: (port: Port) => void }, 'visual'>
+function Card({ data: { block: n, ports, add }, selected }: NodeProps<Visual>) {
+  const Icon = icons[n.type]
+  const trigger = triggers.includes(n.type)
+  const exits: Port[] = n.type === 'condition' ? ['yes', 'no'] : ['then']
+  return (
+    <div className={'block ' + (selected ? 'chosen ' : '') + (trigger ? 'trigger' : n.type)}>
+      {!trigger && <Handle type="target" position={Position.Top} />}
+      <div className="row">
+        <i>
+          <Icon />
+        </i>
+        <div>
+          <strong>{title(n)}</strong>
+          <small>{detail(n)}</small>
+        </div>
+      </div>
+      <div className="exits">
+        {exits.map((port, i) => (
+          <div key={port}>
+            {port}
+            <Handle
+              id={port}
+              style={{ left: exits.length === 1 ? '50%' : i ? '75%' : '25%' }}
+              type="source"
+              position={Position.Bottom}
+            />
+            {!ports.includes(port) && (
+              <button
+                className="nodrag"
+                title={'Add after ' + title(n) + ' · ' + port}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  add(port)
+                }}
+              >
+                <Plus />
+              </button>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+const nodeTypes = { visual: Card }
+type Props = {
+  flow: Flow
+  selected?: string
+  select: (id?: string) => void
+  change: (flow: Flow) => void
+}
+export default function Canvas({ flow, selected, select, change }: Props) {
+  const [picker, pick] = useState<{ id: string; port: Port }>()
+  const [query, search] = useState('')
+  const [drag, move] = useState<{ id: string; x: number; y: number }>()
+  const [edge, chooseEdge] = useState<string>()
+  const view = useRef<ReactFlowInstance<Visual> | null>(null)
+  const start = triggerOf(flow)
+  const event = ['join', 'leave'].includes(start.type)
+  function add(kind: Kind) {
+    const from = flow.nodes.find((n) => n.id === picker?.id)!
+    const port = picker!.port
+    const next = newAction(kind, event)
+    next.x = from.x + (port === 'then' ? 0 : port === 'yes' ? -140 : 140)
+    next.y = from.y + 164
+    while (flow.nodes.some((n) => Math.abs(n.x - next.x) < 244 && Math.abs(n.y - next.y) < 135))
+      next.x += port === 'yes' ? -266 : 266
+    change({
+      ...flow,
+      nodes: [...flow.nodes, next],
+      edges: [...flow.edges, { id: uid(), source: from.id, target: next.id, port }],
+    })
+    select(next.id)
+    pick(undefined)
+    view.current?.setCenter(next.x + 115, next.y - 12, { zoom: 1, duration: 240 })
+  }
+  const nodes: Visual[] = flow.nodes.map((block) => ({
+    id: block.id,
+    type: 'visual',
+    position: drag?.id === block.id ? { x: drag.x, y: drag.y } : { x: block.x, y: block.y },
+    selected: selected === block.id,
+    ariaLabel: title(block),
+    data: {
+      block,
+      ports: flow.edges.filter((e) => e.source === block.id).map((e) => e.port),
+      add: (port) => {
+        pick({ id: block.id, port })
+        search('')
+      },
+    },
+  }))
+  const choices = actions.filter(
+    (k) =>
+      !((event && k === 'reply') || (start.type === 'leave' && k === 'dm')) &&
+      names[k].toLowerCase().includes(query.toLowerCase()),
+  )
+  return (
+    <div className="canvas">
+      <ReactFlow<Visual>
+        nodes={nodes}
+        nodeTypes={nodeTypes}
+        edges={flow.edges.map((e) => ({
+          ...e,
+          type: 'smoothstep',
+          sourceHandle: e.port,
+          selected: e.id === edge,
+        }))}
+        onInit={(api) => {
+          view.current = api
+        }}
+        colorMode="dark"
+        fitView
+        fitViewOptions={{ padding: 0.2, maxZoom: 1.1, minZoom: 0.58 }}
+        minZoom={0.2}
+        maxZoom={1.6}
+        onNodeClick={(_, n) => {
+          select(n.id)
+          chooseEdge(undefined)
+        }}
+        onPaneClick={() => {
+          select()
+          chooseEdge(undefined)
+        }}
+        onEdgeClick={(_, e) => chooseEdge(e.id)}
+        onNodeDrag={(_, n) => move({ id: n.id, ...n.position })}
+        onNodeDragStop={(_, n) => {
+          move(undefined)
+          change({
+            ...flow,
+            nodes: flow.nodes.map((b) => (b.id === n.id ? { ...b, ...n.position } : b)),
+          })
+        }}
+        nodesFocusable
+        edgesFocusable
+        deleteKeyCode={null}
+        onConnect={(c) => {
+          const port = c.sourceHandle as Port
+          if (c.source === c.target || !port) return
+          const edges = flow.edges.filter((e) => e.source !== c.source || e.port !== port)
+          change({ ...flow, edges: [...edges, { id: uid(), source: c.source, target: c.target, port }] })
+        }}
+      >
+        <Background gap={21} size={1.05} color="#39333e" />
+        <Controls showInteractive={false} fitViewOptions={{ padding: 0.2, maxZoom: 1.1 }} />
+      </ReactFlow>
+      {edge && (
+        <button
+          className="btn cut"
+          onClick={() => {
+            change({ ...flow, edges: flow.edges.filter((e) => e.id !== edge) })
+            chooseEdge(undefined)
+          }}
+        >
+          Disconnect <X />
+        </button>
+      )}
+      {picker && (
+        <div
+          className="shade"
+          onClick={() => pick(undefined)}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') pick(undefined)
+          }}
+        >
+          <div
+            className="modal picker"
+            role="dialog"
+            aria-label="Add a block"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="row">
+              <Search />
+              <input
+                autoFocus
+                aria-label="Find a block"
+                placeholder="Find a block…"
+                value={query}
+                onChange={(e) => search(e.target.value)}
+              />
+              <button className="icon" aria-label="Close" onClick={() => pick(undefined)}>
+                <X />
+              </button>
+            </div>
+            {choices.map((k) => {
+              const Icon = icons[k]
+              return (
+                <button key={k} onClick={() => add(k)}>
+                  <Icon />
+                  {names[k]}
+                </button>
+              )
+            })}
+            {!choices.length && <p>No matching blocks.</p>}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
