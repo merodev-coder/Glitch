@@ -173,4 +173,11 @@ export const templates: Flow[] = [
     step('dm', { message: 'Saved from **{server}** in {channel}\n{target}' }),
     reply('Saved to your DMs.'),
   ),
+  template(
+    'boost',
+    'Thank server boosters',
+    step('boost'),
+    send('general', '🚀 Thanks for boosting **{server}**, {user}!'),
+    react('💜'),
+  ),
 ]
