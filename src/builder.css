@@ -70,6 +70,22 @@
 .outline h3 {
   padding: 5px 8px 16px;
 }
+.outline h3:nth-of-type(2) {
+  border-top: 1px solid var(--line);
+  padding-top: 22px;
+  margin-top: 18px;
+}
+.outline button svg {
+  color: #d9b6ff;
+}
+.outline button {
+  text-align: left;
+}
+.builder .outline p {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  margin: 14px 6px 8px;
+}
 .outline p,
 .inspector p {
   font-size: 13px;
