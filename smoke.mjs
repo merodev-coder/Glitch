@@ -1,0 +1,95 @@
+import { chromium } from 'playwright'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { mkdirSync, mkdtempSync } from 'node:fs'
+import assert from 'node:assert/strict'
+
+mkdirSync('.test-artifacts', { recursive: true })
+const port = '43819'
+const server = spawn(process.execPath, ['server.ts'], {
+  env: {
+    ...process.env,
+    DISCORD_TOKEN: '',
+    DISCORD_GUILD_ID: '',
+    PORT: port,
+    GLITCH_DATA: mkdtempSync('.test-artifacts/workspace-'),
+  },
+  stdio: ['ignore', 'pipe', 'inherit'],
+})
+let browser
+try {
+  await once(server.stdout, 'data')
+  browser = await chromium.launch({
+    channel: process.env.GLITCH_BROWSER || 'chrome',
+    args: ['--disable-gpu'],
+  })
+  const page = await browser.newPage({ viewport: { width: 1366, height: 800 } })
+  page.setDefaultTimeout(12000)
+  page.setDefaultNavigationTimeout(30000)
+  page.on('dialog', (d) => {
+    console.log(d.type())
+    d.accept()
+  })
+  const errors = []
+  page.on('pageerror', (e) => {
+    console.error(e)
+    errors.push(e)
+  })
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') console.error(msg.text())
+  })
+  const click = (name) => page.getByRole('button', { name, exact: true }).first().click()
+  const shot = async (name) => {
+    await page.waitForTimeout(400)
+    await page.screenshot({ path: '.test-artifacts/' + name + '.png' })
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  }
+  await page.goto('http://127.0.0.1:' + port)
+  await page.getByText('Open dashboard').waitFor()
+  await shot('hero')
+  await click('Open dashboard')
+  await page.getByText('What will you build?').waitFor()
+  await shot('home')
+  await click('/suggest')
+  await page.locator('.block').first().waitFor()
+  await shot('builder')
+  await click('Test')
+  await page.getByText('Weekly tournament on Friday?', { exact: false }).last().waitFor()
+  await shot('test')
+  await click('Save')
+  await page.getByText('Saved', { exact: true }).waitFor()
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await click('Open dashboard')
+  await page.getByText('Pick up where you left off.').waitFor()
+  await click('New feature')
+  await page.getByPlaceholder('suggest', { exact: true }).fill('hello')
+  await page.getByPlaceholder('Send your idea to the team').fill('Send a greeting')
+  await click('Start building')
+  await page.getByTitle('Add after /hello · then').click()
+  await click('Reply')
+  await page.locator('#composer').fill('Hi ')
+  await click('{user}')
+  assert.equal(await page.locator('#composer').inputValue(), 'Hi {user}')
+  await shot('compose')
+  await click('Save')
+  await page.getByText('Saved', { exact: true }).waitFor()
+  await page.getByTitle('Back to features').click()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await shot('mobile')
+  await click('Open menu')
+  await page.locator('nav').getByText('Command library').click()
+  await page.getByRole('searchbox').fill('faq')
+  await click('Use template')
+  await page.locator('.block').first().waitFor()
+  await shot('branch')
+  await click('Test')
+  await page.locator('.sim-content').getByText('Looking for a game?', { exact: false }).waitFor()
+  await page.getByLabel('Test question').fill('Help')
+  await page.locator('.sim-content').getByText('Ask the team', { exact: false }).waitFor()
+  await shot('mobile-test')
+  assert.deepEqual(errors, [])
+  console.log('Desktop and mobile workflows passed')
+} finally {
+  server.kill()
+  await browser?.close()
+}

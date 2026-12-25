@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { AlertCircle, EyeOff, Hash, Mail, SlidersHorizontal } from 'lucide-react'
-import { run, validate, type Block, type Effect, type Flow } from '../flow'
+import { run, validate, extraInputs, type Block, type Effect, type Flow } from '../flow'
 import { triggerOf, type Bot } from './model'
 import './preview.css'
 
@@ -62,6 +62,7 @@ const samples = new Map([
 
 function Simulation({ flow, bot, trigger }: Props & { trigger: Block }) {
   const [name, setName] = useState('Ada')
+  const [options, setOptions] = useState<Record<string, string>>({})
   const [memberId, setMemberId] = useState('123456789012345678')
   const [server, setServer] = useState(bot.server || 'Glitch Studio')
   const [channel, setChannel] = useState(bot.channels[0]?.name || 'general')
@@ -78,6 +79,7 @@ function Simulation({ flow, bot, trigger }: Props & { trigger: Block }) {
     [selected, target],
   ])
   const context = {
+    options,
     user: member,
     userName: name,
     server,
@@ -106,6 +108,16 @@ function Simulation({ flow, bot, trigger }: Props & { trigger: Block }) {
           />
         </label>
       )}
+      {extraInputs(trigger).map((o) => (
+        <label className="field" key={o.name}>
+          Test {o.name}
+          <input
+            value={options[o.name] ?? ''}
+            placeholder={o.description}
+            onChange={(e) => setOptions({ ...options, [o.name]: e.target.value })}
+          />
+        </label>
+      ))}
       {(trigger.type === 'userMenu' || trigger.type === 'messageMenu') && (
         <label className="field">
           {trigger.type === 'userMenu' ? 'Selected member' : 'Message link'}

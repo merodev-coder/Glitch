@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { run, validate, type Flow } from './flow.ts'
+import { extraInputs, run, validate, type Flow } from './flow.ts'
 import { templates } from './templates.ts'
 
 const ctx = {
@@ -48,6 +48,80 @@ test('input is substituted once, literally, with no evaluation', () => {
   assert.equal(run(flow, { ...ctx, text })[0].message, 'Ada: ' + text + ' / ' + text)
   flow.nodes[1].data.message = '{option.unknown}'
   assert.throws(() => run(flow, ctx), /unavailable/)
+})
+
+const day = { name: 'day', description: 'Preferred day', required: true }
+
+test('additional text inputs are independent of the primary input and rendered once', () => {
+  const flow = copy('suggest')
+  const trigger = flow.nodes[0]
+  const options = [day, { name: 'time', description: 'Preferred time', required: false }]
+  assert.deepEqual(extraInputs(trigger), [])
+  trigger.data.extraInputs = JSON.stringify(options)
+  assert.deepEqual(extraInputs(trigger), options)
+  flow.nodes[1].data.message = '{text} / {option.suggestion}: {option.day} ({option.time})'
+  assert.deepEqual(validate(flow), [])
+  assert.throws(() => run(flow, ctx), /day/)
+  assert.throws(() => run(flow, { ...ctx, options: { day: '   ' } }), /day/)
+  assert.equal(
+    run(flow, { ...ctx, options: { day: 'Friday' } })[0].message,
+    'Weekly games / Weekly games: Friday ()',
+  )
+  assert.equal(
+    run(flow, { ...ctx, options: { day: 'Friday', time: '{user}', suggestion: 'ignored' } })[0].message,
+    'Weekly games / Weekly games: Friday ({user})',
+  )
+})
+
+test('extra inputs support condition comparisons and required extras with optional primary', () => {
+  const flow = copy('faq')
+  flow.nodes[0].data.input = 'optional'
+  flow.nodes[0].data.extraInputs = JSON.stringify([day])
+  flow.nodes[1].data.value = '{option.day}'
+  const context = { ...ctx, options: { day: 'Monday' } }
+  assert.equal(run(flow, { ...context, text: 'Next Monday' })[0].message, flow.nodes[2].data.message)
+  assert.equal(run(flow, { ...context, text: '' })[0].message, flow.nodes[3].data.message)
+})
+
+test('reject malformed extra settings, missing primary, duplicates and more than ten inputs', () => {
+  const flow = copy('suggest')
+  const trigger = flow.nodes[0]
+  for (const raw of [
+    'oops',
+    'null',
+    '{}',
+    '[null]',
+    '[{}]',
+    JSON.stringify([{ ...day, required: 'yes' }]),
+  ]) {
+    trigger.data.extraInputs = raw
+    assert.deepEqual(extraInputs(trigger), [])
+    assert.match(validate(flow).join(), /Invalid extra/)
+  }
+  for (const input of [
+    { ...day, name: 'Bad name' },
+    { ...day, description: ' ' },
+    { ...day, description: 'a'.repeat(101) },
+  ]) {
+    trigger.data.extraInputs = JSON.stringify([input])
+    assert.ok(validate(flow).length)
+  }
+  trigger.data.extraInputs = JSON.stringify([{ ...day, name: 'suggestion' }])
+  assert.match(validate(flow).join(), /unique/)
+  trigger.data.extraInputs = JSON.stringify([day, day])
+  assert.match(validate(flow).join(), /unique/)
+  const options = Array.from({ length: 9 }, (_, i) => ({ ...day, name: 'day' + i }))
+  trigger.data.extraInputs = JSON.stringify(options)
+  assert.deepEqual(validate(flow), [])
+  trigger.data.extraInputs = JSON.stringify([...options, day])
+  assert.match(validate(flow).join(), /10 command inputs/)
+  trigger.data.extraInputs = JSON.stringify([day])
+  trigger.data.input = 'none'
+  assert.match(validate(flow).join(), /primary/)
+  trigger.data.input = 'optional'
+  delete trigger.data.inputName
+  trigger.data.extraInputs = JSON.stringify([{ ...day, name: 'text' }])
+  assert.match(validate(flow).join(), /unique/)
 })
 
 test('condition operators choose exactly one path', () => {

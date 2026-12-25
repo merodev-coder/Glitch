@@ -18,28 +18,41 @@ import {
   type PartialGuildMember,
   type User,
 } from 'discord.js'
-import { run, validate, type Block, type Effect, type Flow } from './flow.ts'
+import { extraInputs, run, validate, type Block, type Effect, type Flow } from './flow.ts'
 
-function commandFor({ type, data }: Block): ApplicationCommandData | undefined {
+function commandFor(block: Block): ApplicationCommandData | undefined {
+  const { type, data } = block
   const name = data.name
   if (type === 'userMenu') return { type: ApplicationCommandType.User, name }
   if (type === 'messageMenu') return { type: ApplicationCommandType.Message, name }
   if (type !== 'command') return
+  const inputs = [...extraInputs(block)]
+  if (data.input === 'optional' || data.input === 'required') {
+    inputs.unshift({
+      name: data.inputName || 'text',
+      description: data.inputDescription || 'Your message',
+      required: data.input === 'required',
+    })
+  }
+  // Put required arguments first for Discord, preserving builder order within each group.
+  inputs.sort((a, b) => Number(b.required) - Number(a.required))
   return {
     type: ApplicationCommandType.ChatInput,
     name,
     description: data.description,
-    options:
-      data.input === 'optional' || data.input === 'required'
-        ? [
-            {
-              type: ApplicationCommandOptionType.String,
-              name: data.inputName || 'text',
-              description: data.inputDescription || 'Your message',
-              required: data.input === 'required',
-            },
-          ]
-        : [],
+    options: inputs.map(({ name, description, required }) => ({
+      type: ApplicationCommandOptionType.String,
+      name,
+      description,
+      required,
+    })),
+  }
+}
+
+export function readInputs(trigger: Block, getString: (name: string) => string | null) {
+  return {
+    text: trigger.data.input === 'none' ? '' : (getString(trigger.data.inputName || 'text') ?? ''),
+    options: Object.fromEntries(extraInputs(trigger).map(({ name }) => [name, getString(name) ?? ''])),
   }
 }
 
@@ -110,7 +123,7 @@ export async function syncCommands(
   for (const [key, spec] of desired) {
     const current = existing.find((cmd) => commandKey(cmd.type, cmd.name) === key)
     if (current) {
-      if (!current.equals(spec)) await current.edit(spec)
+      if (!current.equals(spec, true)) await current.edit(spec)
     } else {
       const created = await guild.commands.create(spec)
       managed.add(created.id)
@@ -237,9 +250,9 @@ export function startDiscord(getFlows: () => Flow[], record: (id: string, ok: bo
         userName: user.username,
         channel:
           interaction?.channel && 'name' in interaction.channel ? (interaction.channel.name ?? '') : '',
-        text: interaction?.isChatInputCommand()
-          ? (interaction.options.getString(trigger?.data.inputName || 'text') ?? '')
-          : '',
+        ...(trigger && interaction?.isChatInputCommand()
+          ? readInputs(trigger, (name) => interaction.options.getString(name))
+          : { text: '' }),
         target: interaction?.isUserContextMenuCommand()
           ? `<@${interaction.targetId}>`
           : interaction?.isMessageContextMenuCommand()

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useLayoutEffect, useState } from 'react'
 import { ArrowLeft, Play, Check, Undo2, Redo2, X, Workflow, Settings2 } from 'lucide-react'
 import { validate, type Flow } from '../flow'
 import { triggerOf, names, type Bot } from './model'
@@ -28,7 +28,7 @@ export default function Builder({ initial, bot, existing, save, back }: Props) {
   const start = triggerOf(flow)
   const block = flow.nodes.find((n) => n.id === selected)
   const dirty = baseline !== flow
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!dirty) return
     const warn = (e: BeforeUnloadEvent) => e.preventDefault()
     window.addEventListener('beforeunload', warn)

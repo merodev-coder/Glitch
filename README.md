@@ -26,7 +26,7 @@ Use **+** below a block to add an action or condition. Drag between connection p
 
 | Trigger | Available actions and inputs |
 | --- | --- |
-| Slash command | Accept one optional or required text input, or none. Send messages, reply privately or publicly, DM the caller and react to posts. |
+| Slash command | Accept up to ten optional or required text inputs. Use **Add input** for each extra field and insert its variable in the message. Send messages, reply privately or publicly, DM the caller and react to posts. |
 | User or message menu | Run from Discord’s Apps menu. `{target}` represents the selected member or a link to the selected message. |
 | Member joins or leaves | Post to a specific channel. New members can also receive a DM. These events have no reply or current channel. |
 

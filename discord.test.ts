@@ -11,8 +11,8 @@ import {
   type Guild,
   type User,
 } from 'discord.js'
-import { commandRegistry, deliver, syncCommands } from './discord.ts'
-import type { Flow } from './flow.ts'
+import { commandRegistry, deliver, readInputs, syncCommands } from './discord.ts'
+import { run, type Flow } from './flow.ts'
 
 const suggest: Flow = {
   id: 'suggest',
@@ -68,6 +68,43 @@ test('a command owned by another integration cannot be overwritten', async () =>
     syncCommands(guild, [suggest], new Set(), () => {}),
     /outside Glitch/,
   )
+})
+
+test('required inputs register first while Discord values bind by name, including omitted fields', async () => {
+  const flow = structuredClone(suggest)
+  const trigger = flow.nodes[0]
+  trigger.data.input = 'optional'
+  trigger.data.extraInputs = JSON.stringify([
+    { name: 'notes', description: 'Extra information', required: false },
+    { name: 'topic', description: 'Choose a subject', required: true },
+    { name: 'reason', description: 'Why this matters', required: true },
+  ])
+  flow.nodes[1].data.message = '{option.topic} / {option.reason} / {text} / {option.notes}'
+  const create = test.mock.fn(() => ({ id: 'new' }))
+  const guild = { commands: { fetch: () => new Collection(), create } } as unknown as Guild
+  await syncCommands(guild, [flow], new Set(), () => {})
+  assert.partialDeepStrictEqual(create.mock.calls[0].arguments as unknown, [
+    {
+      options: [
+        { name: 'topic', required: true, description: 'Choose a subject' },
+        { name: 'reason', required: true },
+        { name: 'idea', required: false },
+        { name: 'notes', required: false },
+      ],
+    },
+  ])
+  const values = new Map([
+    ['reason', 'Meet people'],
+    ['idea', 'Chess'],
+    ['topic', 'Games'],
+  ])
+  const inputs = readInputs(trigger, (name) => values.get(name) ?? null)
+  assert.deepEqual(inputs, {
+    text: 'Chess',
+    options: { topic: 'Games', reason: 'Meet people', notes: '' },
+  })
+  const effects = run(flow, { user: 'Ada', server: 'Studio', channel: 'general', ...inputs })
+  assert.equal(effects[0].message, 'Games / Meet people / Chess / ')
 })
 
 test('command ownership follows GLITCH_DATA, persists per server and rejects a damaged registry', (t) => {
