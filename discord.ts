@@ -1,3 +1,7 @@
+import { native, dispatch, switches } from './native.ts'
+import { layout } from './command-layout.ts'
+import { economy } from './progression/index.ts'
+import type { RedisClientType } from 'redis'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
@@ -92,6 +96,7 @@ export async function syncCommands(
   flows: Flow[],
   managed: Set<string>,
   persist: () => void,
+  builtins: ApplicationCommandData[] = [],
 ) {
   const existing = await guild.commands.fetch()
   const desired = new Map<string, ApplicationCommandData>()
@@ -106,6 +111,15 @@ export async function syncCommands(
       desired.set(key, spec)
     }
   }
+  const unmanaged = [...existing.values()]
+    .filter((cmd) => !managed.has(cmd.id) && cmd.type === ApplicationCommandType.ChatInput)
+    .map((cmd) => cmd.name)
+  const all = [...builtins, ...desired.values()]
+  if (all.some((s) => s.type === ApplicationCommandType.ChatInput && unmanaged.includes(s.name)))
+    throw new CommandConflict('A command already exists outside Glitch.')
+  const plan = layout(all, unmanaged)
+  desired.clear()
+  for (const spec of plan.specs) desired.set(commandKey(spec.type!, spec.name), spec)
   for (const cmd of existing.values()) {
     if (!managed.has(cmd.id) && desired.has(commandKey(cmd.type, cmd.name))) {
       throw new CommandConflict(`“${cmd.name}” already exists outside Glitch. Choose a different name.`)
@@ -131,6 +145,7 @@ export async function syncCommands(
       persist()
     }
   }
+  return plan
 }
 
 function destination(guild: Guild, channel?: string, current?: string) {
@@ -247,15 +262,20 @@ export async function deliver(
     await interaction.editReply(effects.length ? 'Done.' : 'No actions matched.')
 }
 
-export function startDiscord(getFlows: () => Flow[], record: (id: string, ok: boolean) => void) {
+export function startDiscord(
+  getFlows: () => Flow[],
+  record: (id: string, ok: boolean) => void,
+  db: RedisClientType | null = null,
+) {
   const token = process.env.DISCORD_TOKEN?.trim()
   const guildId = process.env.DISCORD_GUILD_ID?.trim() || ''
   const client = new Client({
-    intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers],
+    intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildMessages],
     partials: [Partials.GuildMember],
     allowedMentions: { parse: [] },
   })
   let error: string | undefined
+  let routes = layout(native)
   let registry: ReturnType<typeof commandRegistry> | undefined
   const getGuild = () => (client.isReady() ? client.guilds.cache.get(guildId) : undefined)
 
@@ -275,6 +295,8 @@ export function startDiscord(getFlows: () => Flow[], record: (id: string, ok: bo
         })
       : undefined
     return {
+      labels: routes.labels,
+      discord: guildId ? 'https://discord.com/channels/' + guildId : undefined,
       connected: !!guild?.available,
       server: guild?.name || 'Local workspace',
       invite,
@@ -296,7 +318,7 @@ export function startDiscord(getFlows: () => Flow[], record: (id: string, ok: bo
     }
     try {
       registry ??= commandRegistry(client.user.id, guildId)
-      await syncCommands(guild, getFlows(), registry.managed, registry.persist)
+      routes = await syncCommands(guild, getFlows(), registry.managed, registry.persist, native)
       error = undefined
     } catch (reason) {
       error =
@@ -347,6 +369,15 @@ export function startDiscord(getFlows: () => Flow[], record: (id: string, ok: bo
     record(flow.id, ok)
   }
 
+  client.on(Events.MessageCreate, async (m) => {
+    if (!db?.isReady || m.guildId !== guildId || m.author.bot || m.webhookId || m.system) return
+    try {
+      if (!(await switches(db, guildId).read()).includes('module:Rewards'))
+        await economy(db, guildId).message(m.author.id, m.author.username)
+    } catch {
+      console.warn('Could not award message XP.')
+    }
+  })
   client.on(Events.InteractionCreate, async (event) => {
     if (
       !event.isCommand() ||
@@ -356,12 +387,30 @@ export function startDiscord(getFlows: () => Flow[], record: (id: string, ok: bo
       !registry?.managed.has(event.commandId)
     )
       return
+    const name = event.isChatInputCommand()
+      ? routes.resolve(event.commandName, event.options.getSubcommand(false))
+      : event.commandName
+    if (event.isChatInputCommand() && native.some((s) => s.name === name)) {
+      try {
+        await dispatch(event, name, db)
+        record('/' + name, true)
+      } catch {
+        record('/' + name, false)
+        const content = 'Command failed. Check bot permissions and storage.'
+        await (
+          event.deferred || event.replied
+            ? event.editReply(content)
+            : event.reply({ content, flags: MessageFlags.Ephemeral })
+        ).catch(() => {})
+      }
+      return
+    }
     const flow = getFlows().find(
       (f) =>
         f.enabled &&
         f.nodes.some((block) => {
           const spec = commandFor(block)
-          return spec?.type === event.commandType && spec.name === event.commandName
+          return spec?.type === event.commandType && spec.name === name
         }),
     )
     if (flow) await execute(flow, event.guild, event.user, event)

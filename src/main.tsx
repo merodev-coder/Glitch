@@ -41,7 +41,6 @@ function App() {
       if (!res.ok) throw new Error()
       const me: Session = await res.json()
       if (me.owner) await refresh()
-      session(me)
       if (me.authenticated || me.owner) {
         if (location.hash === '#dashboard') {
           navigate(me.owner ? 'home' : 'rewards')
@@ -59,6 +58,7 @@ function App() {
         )
         if (response.ok) onTheme((await response.json()).profile.theme)
       }
+      session(me)
     }
     init().catch(() => report('Could not reach your local workspace. Start Glitch and reload.'))
   }, [])
