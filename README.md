@@ -117,3 +117,7 @@ The daily counters in data/usage.json survive restarts when Supabase or Redis is
 Daily limits reset at midnight UTC. Limits can stop legitimate traffic if exhausted. API requests can return HTTP 429. Excess XP candidates and member workflows are skipped. Dashboard edits save immediately, with a 1 MiB limit for combined workflow definitions. History appears immediately but saves in batches every 15 minutes when active. A crash or restart can lose pending history. Check usage.ts for defaults.
 
 These limits count application actions. One action may make multiple provider requests. Other apps, direct requests to public APIs, reconnections and provider billing rules are outside this ledger. Keep each account on Free, leave paid overages off and check the provider dashboards. Adding a payment method to Upstash moves free resources to paid plans. Avoid uptime pings and restart loops. Use the existing Supabase RLS schema, review public table grants and restrict unused Auth providers in the hosted project before launch.
+
+### Supabase connection check
+
+With a cloud workspace, the running Node server sends one read-only HEAD request every 140 seconds (about 617 per day). It targets only this guild's workspace version, returns no row contents and does not contact Redis or an Edge Function. Failures wait for the next interval. No check runs in offline mode or while the computer or process is stopped. Set SUPABASE_HEARTBEAT=false and restart to disable it. This consumes API requests and cannot guarantee uptime or extend Edge Function lifetime.

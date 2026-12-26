@@ -6,7 +6,7 @@ import { extname } from 'node:path'
 import { validate, type Flow } from './flow.ts'
 import { startDiscord } from './discord.ts'
 import { createAuth } from './auth.ts'
-import { storage, type Store } from './storage.ts'
+import { storage, scheduleHeartbeat, type Store } from './storage.ts'
 import { connectCache } from './connections.ts'
 import { rewards, rewardError } from './membership.ts'
 import { directory } from './directory.ts'
@@ -242,3 +242,6 @@ server.requestTimeout = 15000
 server.headersTimeout = 10000
 server.maxConnections = 64
 server.listen(port, '127.0.0.1', () => console.log('Glitch → http://127.0.0.1:' + port))
+if (repository.heartbeat && process.env.SUPABASE_HEARTBEAT !== 'false') {
+  server.once('close', scheduleHeartbeat(repository.heartbeat))
+}

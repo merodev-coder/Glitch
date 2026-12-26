@@ -3,7 +3,7 @@ import test from 'node:test'
 import { mkdtempSync, rmSync, rmdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { storage, type Store } from './storage.ts'
+import { storage, scheduleHeartbeat, type Store } from './storage.ts'
 import { templates } from './templates.ts'
 
 const env = {
@@ -94,4 +94,48 @@ test('workspace storage', async (t) => {
   })
   writeFileSync(file, '{')
   await assert.rejects(storage(dir, {}), SyntaxError)
+})
+test('heartbeat sends a scoped HEAD without fetching workspace contents or writing', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'glitch-ping-'))
+  t.after(() => rmdirSync(dir))
+  const calls: string[] = []
+  const cloud = await storage(dir, env, async (input, init) => {
+    calls.push(String(init?.method))
+    if (init?.method === 'GET') return Response.json([])
+    assert.equal(
+      String(input),
+      env.SUPABASE_URL +
+        '/rest/v1/glitch_workspaces?guild_id=eq.' +
+        env.DISCORD_GUILD_ID +
+        '&select=etag&limit=1',
+    )
+    assert.equal(init?.redirect, 'error')
+    assert.equal(init?.body, undefined)
+    assert.ok(init?.signal)
+    return new Response(null, { status: 200 })
+  })
+  await cloud.heartbeat!()
+  assert.deepEqual(calls, ['GET', 'HEAD'])
+  assert.equal((await storage(dir, {})).heartbeat, undefined)
+})
+
+test('heartbeat waits 140 seconds, avoids overlap and stops on shutdown', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] })
+  let count = 0
+  const stop = scheduleHeartbeat(async () => {
+    count++
+  })
+  t.mock.timers.tick(139999)
+  assert.equal(count, 0)
+  t.mock.timers.tick(1)
+  assert.equal(count, 1)
+  t.mock.timers.tick(140000)
+  assert.equal(count, 1)
+  await Promise.resolve()
+  t.mock.timers.tick(140000)
+  assert.equal(count, 2)
+  stop()
+  await Promise.resolve()
+  t.mock.timers.tick(140000)
+  assert.equal(count, 2)
 })

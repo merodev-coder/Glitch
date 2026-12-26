@@ -104,5 +104,35 @@ export async function storage(dir: string, env: NodeJS.ProcessEnv = process.env,
       throw new Error('Cloud workspace changed. Restart Glitch before retrying this write.')
     etag = version
   }
-  return { initial, save }
+  async function heartbeat() {
+    const response = await request(table + '?' + filter + '&select=etag&limit=1', {
+      method: 'HEAD',
+      redirect: 'error',
+      signal: AbortSignal.timeout(10000),
+      headers: { apikey: key },
+    })
+    if (!response.ok) throw new Error('Supabase heartbeat failed')
+  }
+  return { initial, save, heartbeat }
+}
+
+export function scheduleHeartbeat(check: () => Promise<void>) {
+  let running = false
+  let failed = false
+  const timer = setInterval(async () => {
+    if (running) return
+    running = true
+    try {
+      await check()
+      if (failed) console.info('Supabase connection restored.')
+      failed = false
+    } catch {
+      if (!failed) console.warn('Supabase check failed. Retrying at the next scheduled interval.')
+      failed = true
+    } finally {
+      running = false
+    }
+  }, 140_000)
+  timer.unref()
+  return () => clearInterval(timer)
 }
