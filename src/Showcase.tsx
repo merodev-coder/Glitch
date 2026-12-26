@@ -27,11 +27,11 @@ export function Showcase({ choose }: { choose: (id: string) => void }) {
   const [selected, pick] = useState(0)
   const demo = demos[selected]
   return (
-    <section id="lp-demos" className="showcase" tabIndex={-1}>
+    <section id="lp-demos" className="showcase grid" tabIndex={-1}>
       <div className="show-heading">
         <div>
-          <span className="eyebrow">Inside Discord</span>
-          <h2>Meet your bot.</h2>
+          <span className="eyebrow">01 / Inside Discord</span>
+          <h2>See Glitch in chat.</h2>
         </div>
         <div className="demo-tabs" role="group" aria-label="Discord examples">
           {demos.map(({ title, icon: Icon }, i) => (
@@ -82,22 +82,27 @@ const questions = [
   ],
   [
     'How do I connect Discord?',
-    'Sign in with GitHub. The owner can invite the configured bot from Setup & docs. For rewards, run /link in your server, then enter the private code in your profile.',
+    'Sign in with Discord using the account you use in your server. Glitch loads your rewards automatically. Server owners can manage the bot from the dashboard.',
   ],
 ]
 export function Questions() {
   return (
-    <section id="lp-faq" className="questions" tabIndex={-1}>
-      <h2>Questions, answered.</h2>
-      {questions.map(([q, a]) => (
-        <details key={q}>
-          <summary>
-            {q}
-            <ChevronRight size={20} />
-          </summary>
-          <p>{a}</p>
-        </details>
-      ))}
+    <section id="lp-faq" className="questions grid" tabIndex={-1}>
+      <div>
+        <span className="eyebrow">05 / FAQ</span>
+        <h2>Good to know.</h2>
+      </div>
+      <div>
+        {questions.map(([q, a]) => (
+          <details key={q}>
+            <summary>
+              {q}
+              <ChevronRight size={20} />
+            </summary>
+            <p>{a}</p>
+          </details>
+        ))}
+      </div>
     </section>
   )
 }
@@ -114,7 +119,7 @@ export function Footer({
 }) {
   return (
     <footer className="site-foot">
-      <div className="foot-grid">
+      <div className="foot-grid grid">
         <div>
           <button className="lp-brand" onClick={() => visit('lp-top')}>
             <img src="/avatar.png" alt="" />
@@ -151,7 +156,7 @@ export function Footer({
       </div>
       <div className="foot-fine">
         <span>© {new Date().getFullYear()} Glitch</span>
-        <span>Independent of Discord and GitHub.</span>
+        <span>Independent of Discord.</span>
         <button onClick={() => visit('lp-top')}>
           Back to top <ArrowUp size={15} />
         </button>
