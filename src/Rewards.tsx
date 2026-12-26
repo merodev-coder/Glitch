@@ -5,7 +5,6 @@ import {
   ChevronRight,
   Coins,
   Gift,
-  Link2,
   Mail,
   Palette,
   RefreshCw,
@@ -23,10 +22,7 @@ type Snapshot = {
   login: boolean
   earned?: number
 }
-type RequestBody =
-  | { action: 'buy' | 'equip'; sku: string }
-  | { action: 'link'; code: string }
-  | { action: 'daily' | 'email' }
+type RequestBody = { action: 'buy' | 'equip'; sku: string } | { action: 'daily' | 'email' }
 type Submit = (body: RequestBody) => Promise<boolean>
 type Props = { onTheme: (id: string) => void }
 const count = new Intl.NumberFormat('en').format
@@ -245,39 +241,8 @@ function Leaderboard({
 }
 
 function Account({ data, busy, submit }: { data: Snapshot; busy: boolean; submit: Submit }) {
-  const [code, setCode] = useState('')
   return (
     <section className="rewards-account">
-      {data.login && !data.linked && (
-        <form
-          onSubmit={(e) => {
-            e.preventDefault()
-            void submit({ action: 'link', code: code.trim() })
-          }}
-        >
-          <h3>Connect your Discord profile</h3>
-          <p>
-            Run <code>/link</code> in your server and enter the private code to combine your points and
-            XP. This link is permanent.
-          </p>
-          <div className="row wrap">
-            <input
-              aria-label="Discord link code"
-              autoComplete="off"
-              required
-              minLength={8}
-              maxLength={8}
-              placeholder="8-character code"
-              value={code}
-              onChange={(e) => setCode(e.target.value.trim())}
-            />
-            <button className="btn" disabled={busy || code.length !== 8}>
-              <Link2 />
-              Link Discord
-            </button>
-          </div>
-        </form>
-      )}
       <div className="row wrap spread">
         {data.linked && (
           <span className="row">
@@ -329,7 +294,6 @@ export default function Rewards({ onTheme }: Props) {
       onTheme(data.profile.theme)
       if (body?.action === 'buy') report('Theme unlocked. Choose Apply to use it.')
       else if (body?.action === 'equip') report('Dashboard theme updated.')
-      else if (body?.action === 'link') report('Your Discord profile is linked.')
       else if (body?.action === 'email') report('Your progress email was requested.')
       else if (data.earned) report('Daily check-in earned you ' + count(data.earned) + ' points.')
       return true

@@ -29,7 +29,7 @@ function App() {
   const [setup, show] = useState(false)
   const [error, report] = useState('')
   const [user, session] = useState<Session>()
-  const [info, explain] = useState(location.hash === '#auth-error')
+  const [info, explain] = useState(['#auth-error', '#discord-setup'].includes(location.hash))
   async function refresh() {
     const next = await workspace()
     load(next)
@@ -63,7 +63,7 @@ function App() {
     init().catch(() => report('Could not reach your local workspace. Start Glitch and reload.'))
   }, [])
   function signIn() {
-    if (user?.configured) location.assign('/auth/github')
+    if (user?.configured) location.assign('/auth/discord')
     else explain(true)
   }
   function open(next: Page, flow?: Flow) {
@@ -147,12 +147,20 @@ function App() {
       {setup && <Setup start={(flow) => open('builder', flow)} cancel={() => show(false)} />}
       {info && (
         <div className="shade">
-          <div className="modal" role="dialog" aria-label="GitHub sign-in">
-            <h2>{user.configured ? 'Sign-in did not finish' : 'Connect GitHub sign-in'}</h2>
+          <div className="modal" role="dialog" aria-label="Discord sign-in">
+            <h2>
+              {location.hash === '#discord-setup'
+                ? 'Discord sign-in is not enabled'
+                : user.configured
+                  ? 'Sign-in did not finish'
+                  : 'Connect Discord sign-in'}
+            </h2>
             <p>
               {user.configured
-                ? 'Return to GitHub to try again.'
-                : 'This instance needs Supabase Auth with the GitHub provider. The owner can find the required settings in the setup guide.'}
+                ? location.hash === '#discord-setup'
+                  ? 'The server owner needs to enable Discord in Supabase Authentication.'
+                  : 'Check that you belong to this Discord server and try again.'
+                : 'This instance needs Supabase Auth with the Discord provider. The owner can find the required settings in the setup guide.'}
             </p>
             <div className="row wrap">
               <button className="btn" autoFocus onClick={() => explain(false)}>
@@ -162,7 +170,7 @@ function App() {
                 className="btn"
                 target="_blank"
                 rel="noreferrer"
-                href="https://github.com/merodev-coder/Glitch#setup"
+                href="https://github.com/merodev-coder/Glitch#discord-sign-in-and-online-storage"
               >
                 Setup guide ↗
               </a>

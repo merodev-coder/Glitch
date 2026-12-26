@@ -11,7 +11,7 @@ import { str, user, sub, int, bool, type Interaction } from './bot/core.ts'
 import { directory, reserved, categories, isDisabled } from './directory.ts'
 import { economy } from './progression/index.ts'
 import { themes } from './progression/model.ts'
-import { linkCode, rewardError } from './membership.ts'
+import { rewardError } from './membership.ts'
 
 const optionalUser = { ...user, required: false }
 const amount = int('amount', 'Number of points', 1_000_000)
@@ -128,9 +128,7 @@ export async function dispatch(i: Interaction, name: string, db: RedisClientType
   try {
     if (name === 'link')
       return respond(
-        'Enter this private code on your Glitch rewards page within five minutes. Never share it.\n`' +
-          (await linkCode(db, i.guildId, id)) +
-          '`',
+        'Sign in to Glitch with this Discord account. Your server rewards sync automatically. No code is required.',
       )
     if (name === 'daily' || name === 'work') {
       const p = await service[name](id, i.user.username)

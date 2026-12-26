@@ -13,13 +13,20 @@ import { directory } from './directory.ts'
 
 const port = Number(process.env.PORT || 4173)
 const dir = process.env.GLITCH_DATA || 'data'
-const auth = createAuth(port, process.env, fetch, () => guard.take('login'))
+const auth: ReturnType<typeof createAuth> = createAuth(
+  port,
+  process.env,
+  fetch,
+  () => guard.take('login'),
+  () => bot.owner(),
+  (id) => bot.member(id),
+)
 const guild = process.env.DISCORD_GUILD_ID?.trim() || 'local'
 if (
-  (process.env.DISCORD_TOKEN || process.env.SUPABASE_URL || process.env.GITHUB_OWNER_ID) &&
+  (process.env.DISCORD_TOKEN || process.env.SUPABASE_URL || process.env.DISCORD_OWNER_ID) &&
   !auth.configured
 )
-  throw new Error('Configure GitHub sign-in and GITHUB_OWNER_ID before activating Discord.')
+  throw new Error('Configure Supabase sign-in and the Discord bot or DISCORD_OWNER_ID.')
 const guard: ReturnType<typeof usageGuard> = usageGuard(
   auth.configured || process.env.REDIS_URL ? dir : undefined,
 )
@@ -114,7 +121,7 @@ const server = createServer(async (req, res) => {
   }
   const limited = () =>
     json(429, 'Glitch usage limit reached. Try later. Daily limits reset at midnight UTC.')
-  if (url === '/auth/github' || url === '/auth/github/callback') {
+  if (url === '/auth/discord' || url === '/auth/discord/callback') {
     if (!guard.allow('auth', 16)) return limited()
   }
   if (url.startsWith('/api/') && !guard.allow('api', 120)) return limited()

@@ -30,7 +30,7 @@ async function withServer(dir: string, check: (origin: string) => Promise<void>)
       SUPABASE_URL: '',
       SUPABASE_PUBLISHABLE_KEY: '',
       SUPABASE_SECRET_KEY: '',
-      GITHUB_OWNER_ID: '',
+      DISCORD_OWNER_ID: '',
       PORT: port,
       GLITCH_DATA: dir,
       DISCORD_TOKEN: '',
@@ -127,8 +127,8 @@ test('workspace API with Discord disabled', async (t) => {
         }
         assert.equal((await fetch(origin + '/api/workspace')).status, 429)
         for (let n = 0; n < 16; n++)
-          assert.equal((await fetch(origin + '/auth/github', { redirect: 'manual' })).status, 303)
-        assert.equal((await fetch(origin + '/auth/github', { redirect: 'manual' })).status, 429)
+          assert.equal((await fetch(origin + '/auth/discord', { redirect: 'manual' })).status, 303)
+        assert.equal((await fetch(origin + '/auth/discord', { redirect: 'manual' })).status, 429)
       })
     },
   )

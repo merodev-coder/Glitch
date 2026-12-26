@@ -7,7 +7,7 @@ const economy = {
   leaderboard: 'Find the highest XP earners in your server.',
   profile: 'See level, rank, XP and points for a member.',
   shop: 'Browse, buy and equip dashboard themes.',
-  link: 'Get a temporary code to link your Discord profile.',
+  link: 'See how to access your Discord rewards on the dashboard.',
 }
 const controls = {
   command: 'Switch a built-in command on or off.',

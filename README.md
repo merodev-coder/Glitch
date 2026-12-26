@@ -32,23 +32,23 @@ Use **+** below a block to add an action or condition. Drag between connection p
 
 Use **Condition** to compare a field with a value or check whether it is empty. Use **React** after **Send to a channel** to add an emoji to the last channel post on that path. Only one reply can run per path. A command without a reply gets a private completion notice.
 
-## GitHub sign-in and online storage
+## Discord sign-in and online storage
 
 Use a dedicated Supabase project for this single Discord server. Keep Glitch on loopback. A local preview with no credentials allows anyone with access to that local instance to edit the workspace.
 
-1. Run [schema.sql](supabase/schema.sql) in the Supabase SQL Editor. In Authentication → Providers → GitHub, copy the provider callback URL, usually `https://<project-ref>.supabase.co/auth/v1/callback`.
-2. Register [a GitHub OAuth app](https://github.com/settings/applications/new) named **Glitch Local**. Use `http://127.0.0.1:4173` for the homepage and the copied Supabase URL for the authorization callback. Leave Device Flow off. Generate a client secret and put it and the Client ID in the Supabase GitHub provider. Enable and save. [Provider instructions](https://supabase.com/docs/guides/auth/social-login/auth-github).
-3. Under Supabase Authentication → URL Configuration set Site URL to `http://127.0.0.1:4173` and allow `http://127.0.0.1:4173/auth/github/callback`. Adjust both if changing PORT.
-4. Copy [.env.example](.env.example) to .env only if it does not exist. Fill SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY (sb_publishable_), SUPABASE_SECRET_KEY (sb_secret_), GITHUB_OWNER_ID (numeric GitHub account ID from https://api.github.com/users/YOUR_USERNAME) and DISCORD_GUILD_ID. Leave DISCORD_TOKEN empty to test login first. Keep secrets out of chat and Git.
+1. Run [schema.sql](supabase/schema.sql) in the Supabase SQL Editor. In Authentication → Providers → Discord, copy the provider callback URL, usually `https://<project-ref>.supabase.co/auth/v1/callback`.
+2. In your existing [Discord application](https://discord.com/developers/applications), open OAuth2 and add the Supabase callback to Redirects. Save it. Enter the OAuth2 Client ID and Client Secret directly in the Supabase Discord provider and enable it. The bot token is a separate credential. [Discord provider instructions](https://supabase.com/docs/guides/auth/social-login/auth-discord).
+3. Under Supabase Authentication → URL Configuration set Site URL to `http://127.0.0.1:4173` and allow `http://127.0.0.1:4173/auth/discord/callback`. Adjust both if changing PORT.
+4. Copy [.env.example](.env.example) to .env only if it does not exist. Fill SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY (sb_publishable_), SUPABASE_SECRET_KEY (sb_secret_), DISCORD_GUILD_ID and DISCORD_TOKEN. Glitch verifies your Discord identity and server membership. The server owner gets dashboard access by default. Set DISCORD_OWNER_ID to explicitly assign this to one Discord member. Keep secrets out of chat and Git.
 5. Set REDIS_URL to a persistent Redis instance, e.g. redis://127.0.0.1:6379 locally or rediss:// for remote connections. Back it up. It stores XP, points, themes, settings and staff records. Optional email snapshots need RESEND_API_KEY and RESEND_FROM on a verified domain.
-6. Run `npm run dev` and sign in with GitHub. Only the owner can edit. Other signed-in accounts can use Rewards. After connecting Discord use /link privately and enter the code on Rewards. Message XP uses guild message events without reading message content. The command library shows the available built-ins. When needed, Glitch groups eligible slash commands under /more1, /more2 and so on.
+6. Run `npm run dev` and sign in with Discord. Only the owner can edit. Other signed-in accounts can use Rewards. Your Discord balance appears automatically after sign-in. Message XP uses guild message events without reading message content. The command library shows the available built-ins. When needed, Glitch groups eligible slash commands under /more1, /more2 and so on.
 
 Before switching an existing installation, stop the server and back up data/. If the cloud row is missing, Glitch refuses to upload existing data automatically. To preserve it, insert a row in glitch_workspaces using the Supabase Table Editor with the matching guild_id and the contents of data/workspace.json as payload. Keep the generated etag and retain the matching local command registry. Review enabled workflows and rename any that conflict with built-ins before connecting Discord.
 
 ## Connect a Discord server
 
 1. Create a dedicated application in the [Discord Developer Portal](https://discord.com/developers/applications). On the **Bot** page, enable **Server Members Intent** for join and leave events. This build requests that [Gateway intent](https://docs.discord.com/developers/events/gateway#privileged-intents) on every connection. Leave **Interactions Endpoint URL** empty so Discord [delivers commands through the Gateway](https://docs.discord.com/developers/interactions/receiving-and-responding).
-2. Complete GitHub sign-in setup above. Set `DISCORD_TOKEN` to your bot token and `DISCORD_GUILD_ID` to the numeric server ID. To copy the ID, enable Developer Mode in Discord and right-click your server. Keep the token private. Never include it in a workflow, screenshot or commit.
+2. Complete Discord sign-in setup above. Set `DISCORD_TOKEN` to your bot token and `DISCORD_GUILD_ID` to the numeric server ID. To copy the ID, enable Developer Mode in Discord and right-click your server. Keep the token private. Never include it in a workflow, screenshot or commit.
 3. Restart the app, wait for the bot to sign in, then refresh the dashboard. In **Setup & docs**, use **Add to Discord** to authorize the bot for the configured server. The invite includes the `bot` and `applications.commands` scopes.
 4. In the intended channels, check **View Channel**, **Send Messages**, **Read Message History** and **Add Reactions**. Check channel-specific overrides as well as the bot role. See [Discord permissions](https://docs.discord.com/developers/topics/permissions).
 5. Test a simple enabled command such as **/rules** in a private test channel. Check **Activity** for the outcome. The Node process must remain running for Discord interactions and events to work.
@@ -74,7 +74,7 @@ Select **Export feature** in the builder toolbar to download a valid workflow. F
 
 ## Local storage and recovery
 
-The dashboard binds to `127.0.0.1` and requires the configured GitHub owner for bot administration. Offline preview mode trusts local users. Keep it off public networks and away from tunnels or public reverse proxies.
+The dashboard binds to `127.0.0.1` and requires the Discord server owner or configured override for bot administration. Offline preview mode trusts local users. Keep it off public networks and away from tunnels or public reverse proxies.
 
 | Setting | Default | Purpose |
 | --- | --- | --- |
@@ -84,6 +84,10 @@ The dashboard binds to `127.0.0.1` and requires the configured GitHub owner for 
 Run one instance per workspace and bot. Back up the entire data folder with the process stopped. Supabase (or `workspace.json` in offline mode) holds workflow definitions and up to 5,000 run records with feature ID, timestamp and success status. The registry file records [Discord command](https://docs.discord.com/developers/interactions/application-commands) IDs separately for each bot and server. Preserve the registry when switching storage modes.
 
 Local changes persist before Discord sync. If sync fails, check the bot connection, channel access and data folder, then choose **Setup & docs** → **Retry sync**. Glitch refuses to overwrite a same-name command it cannot identify as its own. Rename the command on the trigger or restore the matching registry from backup and restart. If another tab saved first, reload before editing again.
+
+## Landing page
+
+The twelve-column site loads its Three.js scene separately. Use Pause motion in the footer to stop movement, or enable reduced motion on the device. The two articulated hands, extruded hood and light sources are built in src/hands.ts and src/exhibit.ts. A static image is used only if WebGL fails.
 
 ## Development checks
 

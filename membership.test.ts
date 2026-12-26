@@ -85,12 +85,14 @@ test(
         )
         assert.match(await call('profile'), /0 points/)
         assert.match(await call('leaderboard'), /Player/)
-        const link = (await call('link')).match(/\x60([\w-]{8})\x60/)
-        assert.ok(link)
-        const page = await rewards(db, elsewhere, session('458'), undefined, 1, {
-          action: 'link',
-          code: link[1],
-        })
+        assert.match(await call('link'), /automatically/)
+        const account = { ...session(id), provider: 'discord' as const }
+        const page = await rewards(db, elsewhere, account, undefined, 1, { action: 'daily' })
+        assert.equal(page.earned, 0)
+        await assert.rejects(
+          rewards(db, elsewhere, account, undefined, 1, { action: 'link', code: '12345678' }),
+          /Check the link/,
+        )
         assert.equal(page.linked, true)
         assert.equal(page.profile.theme, 'mint')
         assert.equal(page.profile.points, 0)

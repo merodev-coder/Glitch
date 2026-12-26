@@ -470,5 +470,14 @@ export function startDiscord(
     })
   } else if (token || guildId)
     error = 'Set both DISCORD_TOKEN and a valid DISCORD_GUILD_ID, then restart.'
-  return { status, sync }
+  return {
+    status,
+    sync,
+    owner: () => getGuild()?.ownerId,
+    async member(id: string) {
+      const g = getGuild()
+      if (!g?.available || !/^\d{17,20}$/.test(id)) return false
+      return !!(await g.members.fetch({ user: id, force: true }).catch(() => null))
+    },
+  }
 }
