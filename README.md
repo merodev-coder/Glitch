@@ -74,14 +74,14 @@ Select **Export feature** in the builder toolbar to download a valid workflow. F
 
 ## Local storage and recovery
 
-The dashboard binds to `127.0.0.1` and has no account login. Use it on a trusted computer. Anyone with local access can change the bot. Keep it off public networks and away from tunnels or public reverse proxies.
+The dashboard binds to `127.0.0.1` and requires the configured GitHub owner for bot administration. Offline preview mode trusts local users. Keep it off public networks and away from tunnels or public reverse proxies.
 
 | Setting | Default | Purpose |
 | --- | --- | --- |
 | `PORT` | `4173` | Local HTTP port |
 | `GLITCH_DATA` | `data` | Writable workspace folder. Use a separate private directory outside the repository if overriding this value. |
 
-Run one instance per workspace and bot. Back up the entire data folder with the process stopped. `workspace.json` holds workflow definitions and up to 5,000 run records with feature ID, timestamp and success status. The registry file records [Discord command](https://docs.discord.com/developers/interactions/application-commands) IDs separately for each bot and server. Keep both files together.
+Run one instance per workspace and bot. Back up the entire data folder with the process stopped. Supabase (or `workspace.json` in offline mode) holds workflow definitions and up to 5,000 run records with feature ID, timestamp and success status. The registry file records [Discord command](https://docs.discord.com/developers/interactions/application-commands) IDs separately for each bot and server. Preserve the registry when switching storage modes.
 
 Local changes persist before Discord sync. If sync fails, check the bot connection, channel access and data folder, then choose **Setup & docs** → **Retry sync**. Glitch refuses to overwrite a same-name command it cannot identify as its own. Rename the command on the trigger or restore the matching registry from backup and restart. If another tab saved first, reload before editing again.
 
