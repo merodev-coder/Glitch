@@ -1,0 +1,163 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { createHash } from 'node:crypto'
+import { IncomingMessage, ServerResponse } from 'node:http'
+import { Socket } from 'node:net'
+import { createAuth } from './auth.ts'
+
+const origin = 'http://127.0.0.1:4173'
+const env = {
+  SUPABASE_URL: 'https://example.supabase.co',
+  SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test',
+  GITHUB_OWNER_ID: '42',
+}
+function request(url: string, cookie = '', method = 'GET', source?: string) {
+  const req = new IncomingMessage(new Socket())
+  req.url = url
+  req.method = method
+  req.headers = { host: '127.0.0.1:4173', cookie, origin: source }
+  return req
+}
+async function route(auth: ReturnType<typeof createAuth>, req: IncomingMessage) {
+  const res = new ServerResponse(req)
+  assert.equal(await auth.handle(req, res), true)
+  assert.equal(res.getHeader('Cache-Control'), 'no-store')
+  const header = res.getHeader('Set-Cookie')
+  const cookies = Array.isArray(header) ? header : header ? [String(header)] : []
+  for (const line of cookies) assert.match(line, /HttpOnly; SameSite=Lax;/)
+  return {
+    location: res.getHeader('Location') as string,
+    status: res.statusCode,
+    cookie: cookies.at(-1)?.split(';')[0] || '',
+  }
+}
+const callback = '/auth/github/callback?code=one-time'
+
+function fixture(githubID = '42', verified = true) {
+  const calls: string[] = []
+  let challenge = ''
+  const stub: typeof fetch = async (input, init) => {
+    const path = String(input).replace(env.SUPABASE_URL + '/auth/v1', '')
+    calls.push(path)
+    const headers = new Headers(init!.headers)
+    assert.equal(headers.get('apikey'), env.SUPABASE_PUBLISHABLE_KEY)
+    assert.equal(init?.redirect, 'error')
+    if (path === '/token?grant_type=pkce') {
+      const body = JSON.parse(String(init?.body))
+      assert.equal(body.auth_code, 'one-time')
+      assert.equal(createHash('sha256').update(body.code_verifier).digest('base64url'), challenge)
+      return Response.json({ access_token: 'opaque', expires_in: 1800 })
+    }
+    assert.equal(headers.get('authorization'), 'Bearer opaque')
+    if (path === '/logout?scope=local') return new Response(null, { status: 204 })
+    assert.equal(path, '/user')
+    return Response.json({
+      id: 'authenticated-user',
+      email: 'ada@example.invalid',
+      email_confirmed_at: verified ? '2025-10-01T00:00:00Z' : null,
+      user_metadata: { provider_id: '42', user_name: 'owner' },
+      identities: [
+        {
+          user_id: 'authenticated-user',
+          provider: 'github',
+          id: githubID,
+          identity_data: { user_name: 'ada' },
+        },
+      ],
+    })
+  }
+  const auth = createAuth(4173, env, stub)
+  async function begin() {
+    const { location, cookie } = await route(auth, request('/auth/github'))
+    const redirect = new URL(location)
+    assert.equal(redirect.origin, env.SUPABASE_URL)
+    assert.equal(redirect.searchParams.get('provider'), 'github')
+    assert.equal(redirect.searchParams.get('redirect_to'), origin + '/auth/github/callback')
+    assert.equal(redirect.searchParams.get('code_challenge_method'), 's256')
+    challenge = redirect.searchParams.get('code_challenge')!
+    assert.equal(challenge.length, 43)
+    return cookie
+  }
+  return { auth, calls, begin }
+}
+
+test('local demo closes on partial OAuth configuration or a live Discord token', () => {
+  const req = request('/')
+  assert.deepEqual(createAuth(4173, {}).session(req), {
+    configured: false,
+    authenticated: false,
+    owner: true,
+  })
+  for (const settings of [
+    { DISCORD_TOKEN: 'present' },
+    { SUPABASE_URL: env.SUPABASE_URL },
+    { ...env, SUPABASE_PUBLISHABLE_KEY: 'sb_secret_must_never_be_used' },
+    { ...env, SUPABASE_URL: 'http://example.supabase.co' },
+    { ...env, GITHUB_OWNER_ID: 'octocat' },
+  ]) {
+    const auth = createAuth(4173, settings)
+    assert.equal(auth.configured, false)
+    assert.equal(auth.allowed(req), false)
+  }
+})
+
+test('Supabase PKCE is browser-bound, short lived, and consumed once', async (t) => {
+  const { auth, begin, calls } = fixture()
+  const state = await begin()
+  assert.equal((await route(auth, request(callback))).location, '/#auth-error')
+  assert.deepEqual(calls, [])
+  const login = await route(auth, request(callback, state))
+  assert.equal(login.location, '/#dashboard')
+  assert.deepEqual(calls, ['/token?grant_type=pkce', '/user', '/logout?scope=local'])
+  assert.equal((await route(auth, request(callback, state))).location, '/#auth-error')
+  const signed = request('/', login.cookie)
+  assert.deepEqual(auth.session(signed), {
+    configured: true,
+    authenticated: true,
+    owner: true,
+    login: 'ada',
+    id: '42',
+  })
+  assert.equal(auth.email(signed), 'ada@example.invalid')
+  const expired = await begin()
+  t.mock.method(Date, 'now', () => Number.MAX_SAFE_INTEGER)
+  assert.equal(auth.allowed(signed), false)
+  assert.equal((await route(auth, request(callback, expired))).location, '/#auth-error')
+  assert.equal(calls.length, 3)
+})
+
+test('non-owner GitHub identity cannot claim admin rights via metadata', async () => {
+  const { auth, begin } = fixture('15', false)
+  const login = await route(auth, request(callback, await begin()))
+  const req = request('/', login.cookie)
+  assert.equal(auth.session(req).authenticated, true)
+  assert.equal(auth.session(req).id, '15')
+  assert.equal(auth.allowed(req), false)
+  assert.equal(auth.email(req), undefined)
+})
+
+test('session renewal replaces the old cookie and logout is same-origin POST only', async () => {
+  const { auth, begin } = fixture()
+  const first = await route(auth, request(callback, await begin()))
+  const second = await route(auth, request(callback, (await begin()) + '; ' + first.cookie))
+  assert.notEqual(first.cookie, second.cookie)
+  assert.equal(auth.allowed(request('/', first.cookie)), false)
+  const signed = request('/', second.cookie)
+  for (const req of [
+    request('/auth/logout', second.cookie),
+    request('/auth/logout', second.cookie, 'POST', 'https://example.org'),
+  ]) {
+    assert.equal((await route(auth, req)).status, 403)
+    assert.equal(auth.allowed(signed), true)
+  }
+  assert.equal((await route(auth, request('/auth/logout', second.cookie, 'POST', origin))).status, 204)
+  assert.equal(auth.allowed(signed), false)
+})
+
+test('missing provider identity or failed exchange cannot authenticate', async () => {
+  const { auth, begin } = fixture('')
+  assert.equal((await route(auth, request(callback, await begin()))).location, '/#auth-error')
+  const denied = createAuth(4173, env, async () => new Response(null, { status: 401 }))
+  const init = await route(denied, request('/auth/github'))
+  assert.equal((await route(denied, request(callback, init.cookie))).location, '/#auth-error')
+})

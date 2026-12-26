@@ -1,0 +1,201 @@
+import { createHash, randomBytes } from 'node:crypto'
+import type { IncomingMessage, ServerResponse } from 'node:http'
+
+export type Session = {
+  configured: boolean
+  authenticated: boolean
+  owner: boolean
+  id?: string
+  login?: string
+}
+
+type Account = { id: string; login: string; email?: string }
+type Ticket = { expires: number }
+type Identity = {
+  provider: string
+  id: string
+  provider_id?: string
+  user_id: string
+  identity_data?: { user_name?: string; preferred_username?: string }
+}
+
+const nonce = () => randomBytes(32).toString('base64url')
+const numericID = /^[1-9]\d{0,19}$/
+const expiresIn = (seconds: number) => Date.now() + seconds * 1000
+
+function cookie(req: IncomingMessage, name: string) {
+  const entries = req.headers.cookie
+    ?.split(';')
+    .map((part) => part.trim())
+    .filter((part) => part.startsWith(name + '='))
+  return entries?.length === 1 ? entries[0].slice(name.length + 1) : ''
+}
+
+function remember<T extends Ticket>(map: Map<string, T>, token: string, value: T) {
+  const now = Date.now()
+  for (const [key, ticket] of map) if (ticket.expires <= now) map.delete(key)
+  if (map.size >= 256) throw new Error('Too many active sessions')
+  map.set(token, value)
+}
+
+// Supabase verifies GitHub's OAuth state. The browser gets a single-use transaction
+// identifier and the PKCE verifier remains on this server for the entire round trip.
+export function createAuth(port: number, env: NodeJS.ProcessEnv = process.env, request = fetch) {
+  const origin = 'http://127.0.0.1:' + port
+  const callback = '/auth/github/callback'
+  const url = env.SUPABASE_URL?.trim().replace(/\/$/, '') || ''
+  const key = env.SUPABASE_PUBLISHABLE_KEY?.trim() || ''
+  const owner = env.GITHUB_OWNER_ID?.trim() || ''
+  const configured =
+    /^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(url) &&
+    /^sb_publishable_[\w-]+$/.test(key) &&
+    numericID.test(owner)
+  const local = !url && !key && !owner && !env.DISCORD_TOKEN?.trim()
+  const endpoint = url + '/auth/v1'
+  const transactions = new Map<string, Ticket & { verifier: string }>()
+  const sessions = new Map<string, Ticket & Account>()
+  const sid = 'glitch_session_' + port
+  const flow = 'glitch_oauth_' + port
+
+  function account(req: IncomingMessage) {
+    const token = cookie(req, sid)
+    const record = sessions.get(token)
+    if (record && record.expires > Date.now()) return record
+    sessions.delete(token)
+  }
+  function session(req: IncomingMessage): Session {
+    const user = account(req)
+    return user
+      ? { configured, authenticated: true, owner: user.id === owner, id: user.id, login: user.login }
+      : { configured, authenticated: false, owner: local }
+  }
+
+  async function exchange(code: string, verifier: string) {
+    const response = await request(endpoint + '/token?grant_type=pkce', {
+      method: 'POST',
+      redirect: 'error',
+      signal: AbortSignal.timeout(10000),
+      headers: { apikey: key, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ auth_code: code, code_verifier: verifier }),
+    })
+    if (!response.ok) throw new Error('Sign-in was not completed')
+    const token = await response.json()
+    if (typeof token.access_token !== 'string' || !token.access_token)
+      throw new Error('Missing access token')
+    const headers = { apikey: key, Authorization: 'Bearer ' + token.access_token }
+    try {
+      const profile = await request(endpoint + '/user', {
+        headers,
+        redirect: 'error',
+        signal: AbortSignal.timeout(10000),
+      })
+      if (!profile.ok) throw new Error('Identity verification failed')
+      const user = await profile.json()
+      const identities: Identity[] = Array.isArray(user.identities) ? user.identities : []
+      const github = identities.filter((i) => i.provider === 'github' && i.user_id === user.id)
+      if (!user.id || github.length !== 1) throw new Error('Missing GitHub identity')
+      // GoTrue serializes provider_id as id for backward compatibility. Do not
+      // base authorization on login, email or editable user_metadata fields.
+      const identity = github[0]
+      const id = identity.provider_id ?? identity.id
+      if (typeof id !== 'string' || !numericID.test(id)) throw new Error('Invalid GitHub identity')
+      const name = identity.identity_data?.user_name ?? identity.identity_data?.preferred_username
+      const login = typeof name === 'string' && /^[\w-]{1,100}$/.test(name) ? name : 'github-' + id
+      const email =
+        user.email_confirmed_at && typeof user.email === 'string' && /^[^@\s]+@[^@\s]+$/.test(user.email)
+          ? user.email
+          : undefined
+      const ttl = Number.isSafeInteger(token.expires_in) ? Math.min(3600, token.expires_in) : 3600
+      if (ttl <= 0) throw new Error('Expired sign-in')
+      return { id, login, email, ttl }
+    } finally {
+      // Only our short-lived local session is needed. Retire the refresh grant
+      // for this exchange only, without signing out the user's other devices.
+      void request(endpoint + '/logout?scope=local', {
+        method: 'POST',
+        headers,
+        redirect: 'error',
+        signal: AbortSignal.timeout(5000),
+      }).catch(() => {})
+    }
+  }
+
+  async function handle(req: IncomingMessage, res: ServerResponse) {
+    const path = req.url?.split('?')[0]
+    if (path !== '/auth/github' && path !== callback && path !== '/auth/logout') return false
+    res.setHeader('Cache-Control', 'no-store')
+    res.setHeader('Referrer-Policy', 'no-referrer')
+    function finish(status: number, location?: string) {
+      if (location) res.setHeader('Location', location)
+      res.writeHead(status)
+      res.end()
+      return true
+    }
+    // HTTP is restricted to the loopback host. Cookies are host-only.
+    function set(name: string, value: string, ttl: number) {
+      res.appendHeader(
+        'Set-Cookie',
+        name + '=' + value + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=' + ttl,
+      )
+    }
+    if ('http://' + req.headers.host !== origin) return finish(403)
+    if (path === '/auth/logout') {
+      if (req.method !== 'POST' || req.headers.origin !== origin) return finish(403)
+      sessions.delete(cookie(req, sid))
+      transactions.delete(cookie(req, flow))
+      set(sid, '', 0)
+      set(flow, '', 0)
+      return finish(204)
+    }
+    if (req.method !== 'GET') return finish(405)
+    const failed = () => finish(303, '/#auth-error')
+    if (!configured) return failed()
+    try {
+      if (path === '/auth/github') {
+        if (req.headers['sec-fetch-site'] === 'cross-site') return finish(403)
+        const verifier = nonce()
+        const state = nonce()
+        transactions.delete(cookie(req, flow))
+        remember(transactions, state, { verifier, expires: expiresIn(300) })
+        set(flow, state, 300)
+        const params = new URLSearchParams({
+          provider: 'github',
+          redirect_to: origin + callback,
+          code_challenge: createHash('sha256').update(verifier).digest('base64url'),
+          code_challenge_method: 's256',
+        })
+        return finish(303, endpoint + '/authorize?' + params)
+      }
+      const state = cookie(req, flow)
+      const pending = transactions.get(state)
+      transactions.delete(state)
+      set(flow, '', 0)
+      const params = new URL(req.url!, origin).searchParams
+      const codes = params.getAll('code')
+      if (
+        !pending ||
+        pending.expires <= Date.now() ||
+        params.has('error') ||
+        codes.length !== 1 ||
+        !codes[0] ||
+        codes[0].length > 1024
+      )
+        return failed()
+      const { id, login, email, ttl } = await exchange(codes[0], pending.verifier)
+      const token = nonce()
+      sessions.delete(cookie(req, sid))
+      remember(sessions, token, { id, login, email, expires: expiresIn(ttl) })
+      set(sid, token, ttl)
+      return finish(303, '/#dashboard')
+    } catch {
+      return failed()
+    }
+  }
+  return {
+    configured,
+    handle,
+    session,
+    allowed: (req: IncomingMessage) => session(req).owner,
+    email: (req: IncomingMessage) => account(req)?.email,
+  }
+}
