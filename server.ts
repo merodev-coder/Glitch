@@ -13,14 +13,16 @@ import { directory } from './directory.ts'
 
 const port = Number(process.env.PORT || 4173)
 const dir = process.env.GLITCH_DATA || 'data'
-const auth = createAuth(port)
+const auth = createAuth(port, process.env, fetch, () => guard.take('login'))
 const guild = process.env.DISCORD_GUILD_ID?.trim() || 'local'
 if (
   (process.env.DISCORD_TOKEN || process.env.SUPABASE_URL || process.env.GITHUB_OWNER_ID) &&
   !auth.configured
 )
   throw new Error('Configure GitHub sign-in and GITHUB_OWNER_ID before activating Discord.')
-const guard = usageGuard(auth.configured || process.env.REDIS_URL ? dir : undefined)
+const guard: ReturnType<typeof usageGuard> = usageGuard(
+  auth.configured || process.env.REDIS_URL ? dir : undefined,
+)
 if (auth.configured && !guard.take('startup'))
   throw new Error('Cloud startup budget unavailable. Check usage ledger and daily limit.')
 const repository = await storage(dir)
@@ -112,8 +114,8 @@ const server = createServer(async (req, res) => {
   }
   const limited = () =>
     json(429, 'Glitch usage limit reached. Try later. Daily limits reset at midnight UTC.')
-  if (url.startsWith('/auth/') && url !== '/auth/logout') {
-    if (!guard.allow('auth', 16) || !guard.take('login')) return limited()
+  if (url === '/auth/github' || url === '/auth/github/callback') {
+    if (!guard.allow('auth', 16)) return limited()
   }
   if (url.startsWith('/api/') && !guard.allow('api', 120)) return limited()
   const user = auth.session(req)
@@ -151,16 +153,16 @@ const server = createServer(async (req, res) => {
       if (
         !guard.allow('rewards:' + (user.id ?? 'local'), 15) ||
         !guard.allow('rewards', 50) ||
+        !guard.allow('rewards-hour:' + (user.id ?? 'local'), 60, 3600000) ||
         !guard.take('rewards')
       )
         return limited()
-      if (
-        action?.action === 'email' &&
-        (!guard.allow('mail:' + user.id, 3, 3600000) || !guard.take('email'))
-      )
-        return limited()
+      if (action?.action === 'email' && !guard.allow('mail:' + user.id, 3, 3600000)) return limited()
       try {
-        return json(200, await rewards(db, guild, user, auth.email(req), page, action))
+        return json(
+          200,
+          await rewards(db, guild, user, auth.email(req), page, action, () => guard.take('email')),
+        )
       } catch (e) {
         return json(400, rewardError(e))
       }

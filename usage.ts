@@ -74,7 +74,11 @@ export function usageGuard(dir?: string, clock = Date.now) {
     take,
     allow,
     message: (id: string) => allow('xp:' + id, 1) && allow('xp', 60) && take('xp'),
-    command: (id: string) => allow('cmd:' + id, 8) && allow('cmd', 45) && take('command'),
+    command: (id: string) =>
+      allow('cmd:' + id, 8) &&
+      allow('cmd-hour:' + id, 80, 3600000) &&
+      allow('cmd', 45) &&
+      take('command'),
     member: (id: string) => allow('member:' + id, 3) && allow('member', 30) && take('member'),
   }
 }

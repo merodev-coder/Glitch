@@ -161,3 +161,27 @@ test('missing provider identity or failed exchange cannot authenticate', async (
   const init = await route(denied, request('/auth/github'))
   assert.equal((await route(denied, request(callback, init.cookie))).location, '/#auth-error')
 })
+
+test('invalid login starts do not spend the daily budget and exhaustion blocks redirects', async () => {
+  let attempts = 0
+  const auth = createAuth(
+    4173,
+    env,
+    async () => {
+      throw new Error('unexpected request')
+    },
+    () => {
+      attempts++
+      return false
+    },
+  )
+  const other = request('/auth/github')
+  other.headers['sec-fetch-site'] = 'cross-site'
+  assert.equal((await route(auth, other)).status, 403)
+  assert.equal(attempts, 0)
+  const blocked = await route(auth, request('/auth/github'))
+  assert.equal(blocked.status, 429)
+  assert.equal(blocked.location, undefined)
+  assert.equal(blocked.cookie, '')
+  assert.equal(attempts, 1)
+})

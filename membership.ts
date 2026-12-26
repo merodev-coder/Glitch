@@ -42,6 +42,7 @@ export async function rewards(
   email: string | undefined,
   page: number,
   body?: Record<string, unknown>,
+  reserveEmail = () => true,
 ) {
   const id = user.id ? 'gh-' + user.id : 'local'
   const name = user.login || 'Local preview'
@@ -77,6 +78,7 @@ export async function rewards(
       case 'email':
         if (!canEmail || !email || !(await db.set(key + ':mail', '1', { EX: 600, NX: true })))
           throw new Error('Email unavailable or recently sent.')
+        if (!reserveEmail()) throw new Error('Email unavailable or recently sent.')
         await emailReport(email, await service.profile(id))
         break
       default:

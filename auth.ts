@@ -40,7 +40,12 @@ function remember<T extends Ticket>(map: Map<string, T>, token: string, value: T
 
 // Supabase verifies GitHub's OAuth state. The browser gets a single-use transaction
 // identifier and the PKCE verifier remains on this server for the entire round trip.
-export function createAuth(port: number, env: NodeJS.ProcessEnv = process.env, request = fetch) {
+export function createAuth(
+  port: number,
+  env: NodeJS.ProcessEnv = process.env,
+  request = fetch,
+  reserveLogin = () => true,
+) {
   const origin = 'http://127.0.0.1:' + port
   const callback = '/auth/github/callback'
   const url = env.SUPABASE_URL?.trim().replace(/\/$/, '') || ''
@@ -153,6 +158,7 @@ export function createAuth(port: number, env: NodeJS.ProcessEnv = process.env, r
     try {
       if (path === '/auth/github') {
         if (req.headers['sec-fetch-site'] === 'cross-site') return finish(403)
+        if (!reserveLogin()) return finish(429)
         const verifier = nonce()
         const state = nonce()
         transactions.delete(cookie(req, flow))
