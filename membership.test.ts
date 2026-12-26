@@ -166,6 +166,20 @@ test('progress emails include only the requested summary and report delivery err
     return new Response('{}', { status: 200 })
   })
   assert.equal(calls, 1)
+  await emailReport(
+    to,
+    profile,
+    async (_, init) => {
+      const body = JSON.parse(String(init?.body))
+      assert.deepEqual(body.template, {
+        id: 'progress-report',
+        variables: { LEVEL: 6, XP: 622, POINTS: 19, RANK: '#2', THEME: 'mint' },
+      })
+      assert.equal(body.text, undefined)
+      return new Response('{}')
+    },
+    'progress-report',
+  )
   await assert.rejects(
     emailReport(to, profile, async () => new Response('Sensitive details', { status: 500 })),
     /Email unavailable/,

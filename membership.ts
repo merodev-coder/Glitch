@@ -11,7 +11,12 @@ export async function linkCode(db: RedisClientType, guild: string, user: string)
   return code
 }
 
-export async function emailReport(to: string, profile: Profile, send = fetch) {
+export async function emailReport(
+  to: string,
+  profile: Profile,
+  send = fetch,
+  template = process.env.RESEND_TEMPLATE_ID?.trim(),
+) {
   const res = await send('https://api.resend.com/emails', {
     method: 'POST',
     redirect: 'error',
@@ -24,13 +29,28 @@ export async function emailReport(to: string, profile: Profile, send = fetch) {
       from: process.env.RESEND_FROM,
       to: [to],
       subject: 'Your Glitch progress',
-      text: [
-        'Here is your latest Glitch snapshot.',
-        'Level ' + profile.level + ' · ' + profile.xp + ' XP',
-        'Rank ' + (profile.rank || 'Unranked') + ' · ' + profile.points + ' points',
-        'Active theme: ' + profile.theme,
-        'You requested this one-time update from the Glitch dashboard.',
-      ].join('\n\n'),
+      ...(template
+        ? {
+            template: {
+              id: template,
+              variables: {
+                LEVEL: profile.level,
+                XP: profile.xp,
+                POINTS: profile.points,
+                RANK: profile.rank ? '#' + profile.rank : 'Unranked',
+                THEME: profile.theme,
+              },
+            },
+          }
+        : {
+            text: [
+              'Here is your latest Glitch snapshot.',
+              'Level ' + profile.level + ' · ' + profile.xp + ' XP',
+              'Rank ' + (profile.rank || 'Unranked') + ' · ' + profile.points + ' points',
+              'Active theme: ' + profile.theme,
+              'You requested this one-time update from the Glitch dashboard.',
+            ].join('\n\n'),
+          }),
     }),
   })
   if (!res.ok) throw new Error('Email unavailable')
