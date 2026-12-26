@@ -1,31 +1,41 @@
 import { createServer } from 'node:http'
-import { mkdirSync, readFileSync, writeFileSync, renameSync, existsSync } from 'node:fs'
+import { readFileSync, existsSync } from 'node:fs'
 import { extname } from 'node:path'
 import { validate, type Flow } from './flow.ts'
 import { startDiscord } from './discord.ts'
+import { createAuth } from './auth.ts'
+import { storage, type Store } from './storage.ts'
+import { connectCache } from './connections.ts'
+import { rewards, rewardError } from './membership.ts'
+import { directory } from './directory.ts'
 
 const port = Number(process.env.PORT || 4173)
 const dir = process.env.GLITCH_DATA || 'data'
-mkdirSync(dir, { recursive: true })
-type Run = { id: string; ok: boolean; at: number }
-type Store = { revision: number; flows: Flow[]; runs: Run[] }
-const path = dir + '/workspace.json'
-let store: Store = existsSync(path)
-  ? JSON.parse(readFileSync(path, 'utf8'))
-  : { revision: 0, flows: [], runs: [] }
-function persist(next: Store) {
-  writeFileSync(path + '.tmp', JSON.stringify(next), { mode: 0o600 })
-  renameSync(path + '.tmp', path)
-  store = next
+const auth = createAuth(port)
+const guild = process.env.DISCORD_GUILD_ID?.trim() || 'local'
+if (process.env.DISCORD_TOKEN && !auth.configured)
+  throw new Error('Configure GitHub sign-in and GITHUB_OWNER_ID before activating Discord.')
+const repository = await storage(dir)
+const db = connectCache()
+let store = repository.initial
+let writes = Promise.resolve()
+function persist(make: () => Store) {
+  const task = writes.then(async () => {
+    const next = make()
+    await repository.save(next)
+    store = next
+  })
+  writes = task.catch(() => {})
+  return task
 }
+class Conflict extends Error {}
 const bot = startDiscord(
   () => store.flows,
   (id, ok) => {
-    try {
-      persist({ ...store, runs: [{ id, ok, at: Date.now() }, ...store.runs].slice(0, 5000) })
-    } catch {
-      console.error('Could not write run history.')
-    }
+    const at = Date.now()
+    void persist(() => ({ ...store, runs: [{ id, ok, at }, ...store.runs].slice(0, 5000) })).catch(() =>
+      console.error('Could not write run history.'),
+    )
   },
 )
 const mime: Record<string, string> = {
@@ -39,11 +49,12 @@ function duplicate(flow: Flow) {
   const start = flow.nodes.find((n) => ['command', 'userMenu', 'messageMenu'].includes(n.type))
   return (
     start &&
-    store.flows.some(
-      (f) =>
-        f.id !== flow.id &&
-        f.nodes.some((n) => n.type === start.type && n.data.name === start.data.name),
-    )
+    ((start.type === 'command' && directory.some((entry) => entry.name === start.data.name)) ||
+      store.flows.some(
+        (f) =>
+          f.id !== flow.id &&
+          f.nodes.some((n) => n.type === start.type && n.data.name === start.data.name),
+      ))
   )
 }
 const server = createServer(async (req, res) => {
@@ -54,6 +65,9 @@ const server = createServer(async (req, res) => {
   res.setHeader('Cache-Control', 'no-store')
   res.setHeader('X-Content-Type-Options', 'nosniff')
   res.setHeader('X-Frame-Options', 'DENY')
+  res.setHeader('Referrer-Policy', 'no-referrer')
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()')
+  res.setHeader('Cross-Origin-Resource-Policy', 'same-origin')
   res.setHeader(
     'Content-Security-Policy',
     "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
@@ -65,8 +79,44 @@ const server = createServer(async (req, res) => {
   )
     return json(403, 'Local workspace only')
   const url = req.url?.split('?')[0] || '/'
+  if (host === 'localhost:' + port && req.method === 'GET' && url === '/') {
+    res.writeHead(302, { Location: 'http://127.0.0.1:' + port + '/' })
+    return res.end()
+  }
+  const user = auth.session(req)
   const state = () => json(200, { ...store, bot: bot.status() })
   try {
+    if (await auth.handle(req, res)) return
+    if (url === '/api/session' && req.method === 'GET') return json(200, user)
+    if (url === '/api/rewards') {
+      if (!user.owner && !user.authenticated) return json(401, 'Sign in to view rewards.')
+      if (!db?.isReady) return json(503, 'Connect Redis to earn points and unlock themes.')
+      if (
+        req.method !== 'GET' &&
+        (req.method !== 'POST' ||
+          !req.headers.origin ||
+          req.headers['content-type'] !== 'application/json')
+      )
+        return json(403, 'Invalid request')
+      const page = Number(new URL(req.url!, 'http://127.0.0.1').searchParams.get('page') || 1)
+      if (!Number.isInteger(page) || page < 1 || page > 1000000) return json(400, 'Invalid page')
+      let action
+      if (req.method === 'POST') {
+        let body = ''
+        for await (const chunk of req) {
+          body += chunk
+          if (body.length > 2048) return json(413, 'Invalid request')
+        }
+        action = JSON.parse(body)
+        if (!action || typeof action !== 'object') return json(400, 'Invalid request')
+      }
+      try {
+        return json(200, await rewards(db, guild, user, auth.email(req), page, action))
+      } catch (e) {
+        return json(400, rewardError(e))
+      }
+    }
+    if (url.startsWith('/api/') && !auth.allowed(req)) return json(403, 'Owner sign-in required.')
     if (req.method === 'GET') {
       if (url === '/api/workspace') return state()
       const file = url === '/' ? '/index.html' : url
@@ -101,7 +151,10 @@ const server = createServer(async (req, res) => {
         if (duplicate(flow)) return json(409, 'That command name is taken. Choose another name.')
         flows = [flow, ...flows]
       }
-      persist({ ...store, revision: revision + 1, flows })
+      await persist(() => {
+        if (revision !== store.revision) throw new Conflict()
+        return { ...store, revision: revision + 1, flows }
+      })
     }
     // Save locally even when Discord cannot be reached. Retry is idempotent.
     try {
@@ -111,6 +164,7 @@ const server = createServer(async (req, res) => {
     }
     state()
   } catch (error) {
+    if (error instanceof Conflict) return json(409, 'Workspace changed. Refresh first.')
     if (error instanceof SyntaxError || error instanceof TypeError)
       return json(400, 'Invalid workspace data')
     json(500, 'Could not update workspace. Check available storage.')
