@@ -78,6 +78,11 @@ export function switches(db: RedisClientType | null, guild: string) {
   }
 }
 export async function dispatch(i: Interaction, name: string, db: RedisClientType | null) {
+  if (db && !db.isReady)
+    return i.reply({
+      content: 'Command settings unavailable. Try again shortly.',
+      flags: MessageFlags.Ephemeral,
+    })
   const config = switches(db, i.guildId)
   const entry = directory.find((e) => e.name === name)!
   const disabled = await config.read()
@@ -180,4 +185,3 @@ export async function dispatch(i: Interaction, name: string, db: RedisClientType
     return respond(rewardError(e))
   }
 }
-
