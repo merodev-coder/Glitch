@@ -1,0 +1,99 @@
+import { useState } from 'react'
+import { Check, Copy, Search } from 'lucide-react'
+import { directory, categories, isDisabled } from '../directory'
+import { useCopyFeedback } from './components/use-copy-feedback'
+import type { Bot } from './model'
+import './commands.css'
+export default function Commands({
+  bot,
+  toggle,
+  busy,
+}: {
+  bot: Bot
+  toggle: (key: string, enabled: boolean) => void
+  busy: boolean
+}) {
+  const [filter, category] = useState('All')
+  const [query, search] = useState('')
+  const { state, activeKey, copy } = useCopyFeedback()
+  const disabled = bot.disabled || []
+  const results = directory.filter(
+    (e) =>
+      (filter === 'All' || filter === e.category) &&
+      [e.name, e.description, e.category]
+        .join(' ')
+        .toLowerCase()
+        .includes(query.toLowerCase().trim().replace(/^\//, '')),
+  )
+  return (
+    <section className="directory">
+      <h1>Bot commands</h1>
+      <p>Choose which commands your members can use. Discord permissions still apply.</p>
+      {!bot.ready && <p className="notice">Redis is offline. Connect it to save command settings.</p>}
+      <div className="finder row">
+        <Search />
+        <input
+          type="search"
+          placeholder={'Search ' + directory.length + ' commands…'}
+          value={query}
+          aria-label="Search built-in commands"
+          onChange={(e) => search(e.target.value)}
+        />
+      </div>
+      <div className="row wrap filters">
+        {['All', ...categories].map((c) => (
+          <button className="btn" key={c} aria-pressed={filter === c} onClick={() => category(c)}>
+            {c}
+          </button>
+        ))}
+      </div>
+      <div className="row spread results">
+        <small>{results.length} results</small>
+        {!['All', 'Controls'].includes(filter) && (
+          <label className="toggle row">
+            Enable category
+            <input
+              type="checkbox"
+              disabled={busy || !bot.ready}
+              checked={!disabled.includes('module:' + filter)}
+              onChange={(e) => toggle('module:' + filter, e.target.checked)}
+            />
+          </label>
+        )}
+      </div>
+      {results.map((e) => {
+        const name = bot.labels?.[e.name] || '/' + e.name
+        const copyState = activeKey === name ? state : 'idle'
+        return (
+          <div className="row command-item" key={name}>
+            <div className="grow">
+              <div className="row wrap">
+                <strong>{name}</strong>
+                <small>{e.category}</small>
+              </div>
+              <p>{e.description}</p>
+              {e.usage && e.usage !== '/' + e.name && <code>{e.usage.replace('/' + e.name, name)}</code>}
+            </div>
+            <button className="icon" title={'Copy ' + name} onClick={() => copy(name, name)}>
+              {copyState === 'copied' ? <Check /> : copyState === 'error' ? 'Retry' : <Copy />}
+            </button>
+            {e.category !== 'Controls' ? (
+              <label className="toggle row">
+                <input
+                  aria-label={'Enable ' + name}
+                  type="checkbox"
+                  disabled={!bot.ready || busy || disabled.includes('module:' + e.category)}
+                  checked={!isDisabled(e.name, disabled)}
+                  onChange={(ev) => toggle(e.name, ev.target.checked)}
+                />
+              </label>
+            ) : (
+              <small>Core</small>
+            )}
+          </div>
+        )
+      })}
+      {!results.length && <p>No commands match. Try a different category or search.</p>}
+    </section>
+  )
+}

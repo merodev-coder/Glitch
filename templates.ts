@@ -69,7 +69,7 @@ export const templates: Flow[] = [
     'poll',
     'Start a poll',
     command(
-      'poll',
+        'quickpoll',
       'Ask a yes or no question in this channel',
       'question',
       'What should members vote on?',

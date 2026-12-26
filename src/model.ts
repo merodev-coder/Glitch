@@ -13,12 +13,17 @@ import {
   Gem,
 } from 'lucide-react'
 import type { Block, Flow, Kind } from '../flow'
-export type Page = 'home' | 'library' | 'builder' | 'help' | 'features' | 'activity' | 'site'
+export type Page =
+  'home' | 'library' | 'builder' | 'help' | 'features' | 'activity' | 'site' | 'commands' | 'rewards'
 export type Bot = {
   connected: boolean
   server: string
   invite?: string
   error?: string
+  discord?: string
+  disabled?: string[]
+  labels?: Record<string, string>
+  ready?: boolean
   channels: { name: string; id: string }[]
   roles?: { name: string; id: string }[]
 }
@@ -28,7 +33,8 @@ export type Workspace = {
   runs: { id: string; ok: boolean; at: number }[]
   bot: Bot
 }
-export type Update = { flow: Flow } | { remove: string } | { retry: true }
+export type Update =
+  { flow: Flow } | { remove: string } | { retry: true } | { toggle: string; enabled: boolean }
 export const triggers: Kind[] = ['command', 'userMenu', 'messageMenu', 'join', 'leave', 'boost']
 export const actions: Kind[] = ['send', 'reply', 'react', 'dm', 'condition', 'role']
 export const memberEvent = (type: Kind) => ['join', 'leave', 'boost'].includes(type)

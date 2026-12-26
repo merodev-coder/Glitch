@@ -9,6 +9,16 @@ import Setup from './Setup'
 import { workspace, uid, type Page, type Workspace, type Update } from './model'
 import type { Flow } from '../flow'
 import { templates } from '../templates'
+import type { Session } from '../auth'
+import Rewards from './Rewards'
+import './rewards.css'
+function onTheme(id: string) {
+  document.documentElement.dataset.theme = id
+}
+async function logout() {
+  const res = await fetch('/auth/logout', { method: 'POST' })
+  if (res.ok) location.replace('/')
+}
 const Dashboard = lazy(() => import('./Dashboard'))
 const Builder = lazy(() => import('./Builder'))
 
@@ -18,15 +28,50 @@ function App() {
   const [draft, set] = useState<Flow>()
   const [setup, show] = useState(false)
   const [error, report] = useState('')
+  const [user, session] = useState<Session>()
+  const [info, explain] = useState(location.hash === '#auth-error')
   async function refresh() {
     const next = await workspace()
     load(next)
     report('')
   }
   useEffect(() => {
-    refresh().catch(() => report('Could not reach your local workspace. Start Glitch and reload.'))
+    async function init() {
+      const res = await fetch('/api/session')
+      if (!res.ok) throw new Error()
+      const me: Session = await res.json()
+      if (me.owner) await refresh()
+      session(me)
+      if (me.authenticated || me.owner) {
+        if (location.hash === '#dashboard') {
+          navigate(me.owner ? 'home' : 'rewards')
+          history.replaceState(null, '', '/')
+        }
+        const response = await fetch(
+          '/api/rewards',
+          me.authenticated
+            ? {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action: 'daily' }),
+              }
+            : {},
+        )
+        if (response.ok) onTheme((await response.json()).profile.theme)
+      }
+    }
+    init().catch(() => report('Could not reach your local workspace. Start Glitch and reload.'))
   }, [])
+  function signIn() {
+    if (user?.configured) location.assign('/auth/github')
+    else explain(true)
+  }
   function open(next: Page, flow?: Flow) {
+    if (next !== 'site' && !user?.owner) {
+      if (!user?.authenticated) return signIn()
+      next = 'rewards'
+      flow = undefined
+    }
     if (next === 'builder' && !flow) {
       show(true)
       return
@@ -40,7 +85,7 @@ function App() {
     const next = await workspace({ ...change, revision: data!.revision })
     load(next)
   }
-  if (!data)
+  if (!user)
     return (
       <div className="loading">
         {error || 'Opening Glitch…'}
@@ -54,7 +99,31 @@ function App() {
   return (
     <Suspense fallback={<div className="loading">Opening Glitch…</div>}>
       {page === 'site' ? (
-        <Landing open={open} invite={data.bot.invite} />
+        <Landing
+          open={open}
+          invite={data?.bot.invite}
+          login={user.login}
+          signIn={signIn}
+          signedOut={!user.owner && !user.authenticated}
+        />
+      ) : !data ? (
+        <div className="dashboard">
+          <div className="workarea">
+            <header className="row topbar">
+              <button onClick={() => open('site')}>← Glitch</button>
+              <div className="grow" />
+              <a href="https://discord.com/app" target="_blank" rel="noreferrer">
+                Open Discord ↗
+              </a>
+              <button className="btn" onClick={logout}>
+                Sign out
+              </button>
+            </header>
+            <main>
+              <Rewards onTheme={onTheme} />
+            </main>
+          </div>
+        </div>
       ) : draft ? (
         <Builder
           key={draft.id}
@@ -65,9 +134,58 @@ function App() {
           back={() => open('features')}
         />
       ) : (
-        <Dashboard page={page} data={data} open={open} update={update} refresh={refresh} />
+        <Dashboard
+          page={page}
+          data={data}
+          open={open}
+          update={update}
+          refresh={refresh}
+          onTheme={onTheme}
+          signOut={user.authenticated ? logout : undefined}
+        />
       )}
       {setup && <Setup start={(flow) => open('builder', flow)} cancel={() => show(false)} />}
+      {info && (
+        <div className="shade">
+          <div className="modal" role="dialog" aria-label="GitHub sign-in">
+            <h2>{user.configured ? 'Sign-in did not finish' : 'Connect GitHub sign-in'}</h2>
+            <p>
+              {user.configured
+                ? 'Return to GitHub to try again.'
+                : 'This instance needs Supabase Auth with the GitHub provider. The owner can find the required settings in the setup guide.'}
+            </p>
+            <div className="row wrap">
+              <button className="btn" autoFocus onClick={() => explain(false)}>
+                Close
+              </button>
+              <a
+                className="btn"
+                target="_blank"
+                rel="noreferrer"
+                href="https://github.com/merodev-coder/Glitch#setup"
+              >
+                Setup guide ↗
+              </a>
+              {user.owner && (
+                <button
+                  className="btn primary"
+                  onClick={() => {
+                    explain(false)
+                    open('home')
+                  }}
+                >
+                  Local dashboard
+                </button>
+              )}
+              {user.configured && (
+                <button className="btn primary" onClick={signIn}>
+                  Try again
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </Suspense>
   )
 }
