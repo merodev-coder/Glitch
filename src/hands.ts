@@ -27,8 +27,8 @@ export function makeHand(robot: boolean) {
     palm = new T.Group()
   root.add(palm)
   const surface = new T.MeshStandardMaterial({
-    color: robot ? 0xd8d6f2 : 0xffaa89,
-    metalness: robot ? 0.55 : 0.04,
+    color: robot ? 0xd8d6f2 : 0xffc9b1,
+    metalness: robot ? 0.37 : 0.04,
     roughness: robot ? 0.32 : 0.62,
   })
   const joint = new T.MeshStandardMaterial({ color: 0x242037, metalness: 0.78, roughness: 0.25 })
@@ -140,7 +140,13 @@ export function makeHand(robot: boolean) {
       })
     })
   }
-  digit(3, [1.22, -0.56, -0.17], [0.7, 0.47, 0.31], 0.154, [-0.88, -0.93, -0.65])
+  digit(
+    3,
+    [1.22, -0.56, -0.17],
+    [0.7, 0.47, 0.31],
+    0.154,
+    robot ? [-0.88, -0.93, -0.65] : [-0.67, -0.61, -0.36],
+  )
   digit(
     2,
     [1.43, -0.28, -0.08],
@@ -160,27 +166,27 @@ export function makeHand(robot: boolean) {
     [1.51, 0.51, 0.04],
     [1.05, 0.7, 0.49],
     0.205,
-    robot ? [0.09, -0.11, -0.13] : [0.12, -0.1, -0.08],
+    robot ? [0.09, -0.11, -0.13] : [0.05, -0.12, -0.15],
   )
   digit(
     4,
-    [0.48, -0.4, 0.26],
+    robot ? [0.48, -0.4, 0.26] : [0.66, -0.35, 0.36],
     [0.83, 0.65, 0.51],
     0.25,
-    robot ? [-1.08, 0.42, 0.37] : [-0.97, 0.73, 0.41],
+    robot ? [-1.08, 0.42, 0.37] : [-1.19, 0.93, -0.09],
   )
   root.scale.x = robot ? 1 : -1
   return {
     root,
-    move(t: number, x: number, y: number, mobile: number) {
+    move(t: number, x: number, y: number) {
       const a = robot ? t : t * 0.82 + 2.3
       const reach = (Math.sin(a * 1.34) + Math.sin(0.63 * a) * 0.48) * 0.59
       const side = robot ? -1 : 1
-      root.position.set(side * (6.37 - reach * 0.29 - mobile * 0.04) + x * 0.13, robot ? 0.77 : -0.86, 0)
+      root.position.set(side * (6.37 - reach * 0.29) + x * 0.13, robot ? 0.92 : -0.99, 0)
       root.position.y += Math.sin(a) * 0.13 + y * 0.13
-      root.rotation.z = (robot ? -0.32 : -0.245) + 0.04 * Math.sin(a * 0.91)
-      palm.rotation.z = (robot ? 0.012 : 0.05) + 0.045 * Math.sin(a * 1.33) + side * y * 0.075
-      palm.rotation.x = (robot ? 0.23 : -0.24) + 0.12 * Math.cos(a * 0.87) + x * 0.12
+      root.rotation.z = (robot ? -0.29 : -0.174) + 0.04 * Math.sin(a * 0.91)
+      palm.rotation.z = (robot ? 0.012 : 0.01) + 0.045 * Math.sin(a * 1.33) + side * y * 0.075
+      palm.rotation.x = (robot ? 0.23 : -0.39) + 0.12 * Math.cos(a * 0.87) + x * 0.12
       palm.rotation.y = 0.1 * Math.sin(a * 0.74) - x * 0.09
       for (const pose of poses) pose(a, reach)
     },

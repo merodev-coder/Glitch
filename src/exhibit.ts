@@ -114,14 +114,16 @@ void main(){
  vec2 cell=fract(p*size/clamp(size.x/233.,3.,8.))-.5;
  float l=dot(c.rgb,vec3(.27,.59,.14));
  float dotMask=1.-smoothstep(.32,.5,length(cell)-l*.09);
- c.rgb=pow(max(c.rgb,vec3(0.)),vec3(.72))*mix(1.,.29+.71*dotMask,hand);
+ c.rgb=pow(max(c.rgb,vec3(0.)),vec3(.46))*mix(1.,.29+.71*dotMask,hand);
  vec2 pt=(p-.5)*vec2(16.,5.5);
  float glow=exp(-1.25*abs(length(pt)-1.15))*(1.-smoothstep(1.2,3.,length(pt)));
- vec3 halo=glow*mix(vec3(.34,.10,.82),vec3(1.,.29,.14),smoothstep(-1.,1.,pt.x));
+ vec3 halo=glow*mix(vec3(.27,.08,.56),vec3(.75,.22,.13),smoothstep(-1.,1.,pt.x));
  float eye=length(vec2(abs(pt.x)-.375,pt.y+.22-.12*sin(time*1.72)));
  halo+=vec3(1.,.26,.1)*exp(-eye*5.)*.65;
  c.rgb+=halo*(1.-.79*alpha);
  alpha=max(alpha,max(halo.r,halo.b));
+ float lines=step(.945,noise(strip*7.+tick))*(1.-hand);
+ c.rgb+=vec3(.32,.26,.36)*lines*c.a;
  gl_FragColor=vec4(c.rgb,alpha);
 }`
 export function mount(canvas: HTMLCanvasElement, paused: boolean) {
@@ -142,8 +144,8 @@ export function mount(canvas: HTMLCanvasElement, paused: boolean) {
   key.position.set(0, 5, 3)
   const rim = new T.DirectionalLight(0x968aff, 3.5)
   rim.position.set(-2, 2, -2)
-  const violet = new T.PointLight(0xad6aff, 17, 7),
-    peach = new T.PointLight(0xff9065, 11, 7)
+  const violet = new T.PointLight(0xc69aff, 11, 7),
+    peach = new T.PointLight(0xffb18a, 10, 7)
   world.add(key, rim, violet, peach)
   const target = new T.WebGLRenderTarget(1, 1, { samples: 2 })
 
@@ -167,8 +169,8 @@ export function mount(canvas: HTMLCanvasElement, paused: boolean) {
     time = 0,
     visible = true
   function draw() {
-    left.move(time, look.x, look.y, 0)
-    right.move(time, look.x, look.y, 0)
+    left.move(time, look.x, look.y)
+    right.move(time, look.x, look.y)
     hood.move(time, look.x, look.y)
     violet.position.set(-1.65, hood.group.position.y, 0.96)
     peach.position.set(1.7, hood.group.position.y, 0.86)

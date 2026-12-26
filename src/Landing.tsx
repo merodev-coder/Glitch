@@ -1,21 +1,9 @@
-import { useRef, useState } from 'react'
-import {
-  ArrowRight,
-  ArrowUpRight,
-  ChevronRight,
-  Lightbulb,
-  Menu,
-  MessageSquare,
-  Play,
-  Search,
-  Slash,
-  Sparkles,
-  X,
-} from 'lucide-react'
+import { useRef, useState, useEffect } from 'react'
+import { ArrowDown, ArrowUpRight, Lightbulb, Menu, MessageSquare, Play, X } from 'lucide-react'
 import { templates } from '../templates'
 import { run, type Effect } from '../flow'
 import './landing.css'
-import { directory } from '../directory'
+import { Signal, Explorer, LevelDemo } from './Signal'
 import { Footer, Questions, Showcase } from './Showcase'
 import './site.css'
 import './hero-motion.css'
@@ -31,60 +19,7 @@ type LandingProps = {
   signedOut: boolean
 }
 
-const commands = templates.flatMap((template) => {
-  const trigger = template.nodes.find((node) => node.type === 'command')
-  if (!trigger) return []
-  const { name, description } = trigger.data
-  return [{ template, name, description }]
-})
 const suggest = templates.find((template) => template.id === 'suggest')!
-
-function CommandPicker({ open }: Pick<LandingProps, 'open'>) {
-  const [query, setQuery] = useState('')
-  const needle = query.trim().toLowerCase().replace(/^\//, '')
-  const matches = [...commands, ...directory.map((entry) => ({ ...entry, template: undefined }))].filter(
-    ({ name, description }) => `${name} ${description}`.toLowerCase().includes(needle),
-  )
-
-  return (
-    <div className="lp-picker">
-      <label className="lp-search lp-glass">
-        <Search size={19} />
-        <input
-          type="search"
-          aria-label="Search commands"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="Search commands…"
-        />
-      </label>
-      <div className="lp-results">
-        {matches.map(({ name, description, template }, i) => {
-          const Icon = [Slash, MessageSquare, Sparkles][i % 3]
-          return (
-            <button
-              key={template?.id || name}
-              type="button"
-              className="lp-result lp-glass"
-              aria-label={`Open /${name} in ${template ? 'builder' : 'library'}`}
-              onClick={() => (template ? open('builder', template) : open('commands'))}
-            >
-              <span className="lp-tile">
-                <Icon size={20} />
-              </span>
-              <span>
-                <strong>/{name}</strong>
-                <small>{description}</small>
-              </span>
-              <ChevronRight size={18} />
-            </button>
-          )
-        })}
-        {!matches.length && <p role="status">No match. Try a different name or description.</p>}
-      </div>
-    </div>
-  )
-}
 
 function SuggestionDemo() {
   const [idea, setIdea] = useState('Let’s host a game night!')
@@ -167,6 +102,21 @@ export default function Landing({ open, invite, login, signIn, signedOut }: Land
       localStorage.getItem('glitch-motion') === 'off' ||
       matchMedia('(prefers-reduced-motion: reduce)').matches,
   )
+  useEffect(() => {
+    const els = document.querySelectorAll('.glitch-landing main>section:not(.lp-hero)')
+    const observer = new IntersectionObserver(
+      (entries) =>
+        entries.forEach((e) => {
+          if (e.isIntersecting) {
+            e.target.classList.add('entered')
+            observer.unobserve(e.target)
+          }
+        }),
+      { rootMargin: '0px 0px 50px' },
+    )
+    els.forEach((el) => observer.observe(el))
+    return () => observer.disconnect()
+  }, [])
   const [menu, setMenu] = useState(false)
   const toggle = useRef<HTMLButtonElement>(null)
   function visit(id: string) {
@@ -183,7 +133,7 @@ export default function Landing({ open, invite, login, signIn, signedOut }: Land
     <div className={'glitch-landing' + (off ? ' motion-off' : '')}>
       <div id="lp-top" tabIndex={-1} />
       <header
-        className="lp-header"
+        className="lp-header grid"
         tabIndex={-1}
         onBlur={(event) => {
           if (!event.currentTarget.contains(event.relatedTarget)) setMenu(false)
@@ -218,13 +168,25 @@ export default function Landing({ open, invite, login, signIn, signedOut }: Land
         </nav>
         <button className="lp-shortcut" onClick={login ? () => open('home') : signIn}>
           <svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-            <path d="M12 .5C5.37.5 0 5.87 0 12.5c0 5.3 3.44 9.8 8.2 11.39.6.11.82-.26.82-.58v-2.24c-3.34.72-4.04-1.42-4.04-1.42-.54-1.39-1.33-1.76-1.33-1.76-1.09-.74.09-.73.09-.73 1.2.08 1.84 1.24 1.84 1.24 1.07 1.83 2.81 1.3 3.49.99.11-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.13-.3-.54-1.52.12-3.18 0 0 1.01-.32 3.3 1.23a11.4 11.4 0 0 1 6 0c2.29-1.55 3.3-1.23 3.3-1.23.66 1.66.25 2.88.12 3.18a4.64 4.64 0 0 1 1.24 3.22c0 4.61-2.81 5.62-5.48 5.92.43.37.81 1.1.81 2.22v3.32c0 .32.22.7.83.58A12.01 12.01 0 0 0 24 12.5C24 5.87 18.63.5 12 .5Z" />
+            <path d="M20.3 4.4A19 19 0 0 0 15.6 3l-.6 1.3a17 17 0 0 0-6 0L8.4 3a19 19 0 0 0-4.7 1.4C.8 8.6.1 12.6.5 16.6a19 19 0 0 0 5.9 3l1.2-2-1.9-.9.5-.4a13 13 0 0 0 11.6 0l.5.4-1.9.9 1.2 2a19 19 0 0 0 5.9-3c.4-4-.3-8-3.2-12.2ZM8.2 14.5c-2.6 0-2.6-4.6 0-4.6s2.6 4.6 0 4.6Zm7.6 0c-2.6 0-2.6-4.6 0-4.6s2.6 4.6 0 4.6Z" />
           </svg>
-          {login ? 'Dashboard' : 'Sign in with GitHub'}
+          {login ? 'Dashboard' : 'Sign in with Discord'}
         </button>
       </header>
       <main>
         <section className="lp-hero">
+          <div className="atmosphere" aria-hidden="true">
+            {Array.from({ length: 48 }, (_, i) => (
+              <i
+                key={i}
+                style={{
+                  left: ((i * 41.7) % 100) + '%',
+                  top: ((i * 23.47) % 100) + '%',
+                  animationDelay: -i * 0.37 + 's',
+                }}
+              />
+            ))}
+          </div>
           <h1>
             <span className="lp-line" data-text="Break the limits.">
               Break the limits.
@@ -244,14 +206,10 @@ export default function Landing({ open, invite, login, signIn, signedOut }: Land
               {signedOut ? 'Get started' : 'Open dashboard'} <ArrowUpRight />
             </button>
           )}
-          <div
-            className="lp-art"
-            role="img"
-            aria-label="A robot and a human reaching towards Glitch, a glowing pixel hood."
-          >
-            <div className="lp-hood" />
-            <div className="lp-hands" />
-          </div>
+          <Signal paused={off} />
+          <button className="down" onClick={() => visit('lp-demos')} aria-label="Explore Glitch">
+            <ArrowDown size={18} />
+          </button>
         </section>
         <Showcase
           choose={(id) =>
@@ -261,53 +219,31 @@ export default function Landing({ open, invite, login, signIn, signedOut }: Land
             )
           }
         />
-        <section id="lp-commands" className="lp-section" tabIndex={-1}>
+        <Explorer />
+        <section id="lp-levels" className="lp-section grid" tabIndex={-1}>
+          <LevelDemo />
           <div>
-            <span className="eyebrow">{directory.length} built-in commands</span>
-            <h2>Choose what stays on.</h2>
-            <p>
-              Run a poll, keep a private moderation log or host a game night. Switch individual commands
-              or entire categories on and off.
-            </p>
-            <button className="lp-link" onClick={() => open('commands')}>
-              Browse the library <ArrowRight />
-            </button>
-          </div>
-          <CommandPicker open={open} />
-        </section>
-        <section id="lp-levels" className="lp-section" tabIndex={-1}>
-          <div className="level-art">
-            <span>Nova · Example profile</span>
-            <div>
-              <img loading="lazy" src="/avatar.png" alt="" />
-              <strong>Level 5</strong>
-            </div>
-            <progress value="60" max="100" />
-            <small>560 XP · 40 XP to level 6</small>
-            <b>+100 milestone points</b>
-          </div>
-          <div>
-            <span className="eyebrow">Levels & themes</span>
-            <h2>Give regulars something to show for it.</h2>
+            <span className="eyebrow">03 / Levels & themes</span>
+            <h2>Reward your regulars.</h2>
             <p>
               Turn chat activity into XP. Members climb the leaderboard and spend points on dashboard
               themes.
             </p>
             <button className="lp-link" onClick={() => open('rewards')}>
-              Explore rewards <ArrowRight />
+              Explore rewards <ArrowUpRight />
             </button>
           </div>
         </section>
-        <section id="lp-build" className="lp-section" tabIndex={-1}>
+        <section id="lp-build" className="lp-section grid" tabIndex={-1}>
           <div>
-            <span className="eyebrow">No-code workflows</span>
-            <h2>Make it yours.</h2>
+            <span className="eyebrow">04 / No-code workflows</span>
+            <h2>Build a suggestion box.</h2>
             <p>
-              Connect a trigger to an action, then test the result. Try turning a member’s idea into a
-              Discord message.
+              Connect a trigger to an action, then test the result. Turn a member’s idea into a Discord
+              message.
             </p>
             <button className="lp-link" onClick={() => open('builder', suggest)}>
-              Open the builder <ArrowRight />
+              Open the builder <ArrowUpRight />
             </button>
           </div>
           <SuggestionDemo />
