@@ -1,3 +1,4 @@
+import { switches } from './native.ts'
 import { createServer } from 'node:http'
 import { readFileSync, existsSync } from 'node:fs'
 import { extname } from 'node:path'
@@ -13,7 +14,10 @@ const port = Number(process.env.PORT || 4173)
 const dir = process.env.GLITCH_DATA || 'data'
 const auth = createAuth(port)
 const guild = process.env.DISCORD_GUILD_ID?.trim() || 'local'
-if (process.env.DISCORD_TOKEN && !auth.configured)
+if (
+  (process.env.DISCORD_TOKEN || process.env.SUPABASE_URL || process.env.GITHUB_OWNER_ID) &&
+  !auth.configured
+)
   throw new Error('Configure GitHub sign-in and GITHUB_OWNER_ID before activating Discord.')
 const repository = await storage(dir)
 const db = connectCache()
@@ -37,6 +41,7 @@ const bot = startDiscord(
       console.error('Could not write run history.'),
     )
   },
+  db,
 )
 const mime: Record<string, string> = {
   '.html': 'text/html',
@@ -84,7 +89,11 @@ const server = createServer(async (req, res) => {
     return res.end()
   }
   const user = auth.session(req)
-  const state = () => json(200, { ...store, bot: bot.status() })
+  const state = async () =>
+    json(200, {
+      ...store,
+      bot: { ...bot.status(), ready: !!db?.isReady, disabled: await switches(db, guild).read() },
+    })
   try {
     if (await auth.handle(req, res)) return
     if (url === '/api/session' && req.method === 'GET') return json(200, user)
@@ -118,7 +127,7 @@ const server = createServer(async (req, res) => {
     }
     if (url.startsWith('/api/') && !auth.allowed(req)) return json(403, 'Owner sign-in required.')
     if (req.method === 'GET') {
-      if (url === '/api/workspace') return state()
+      if (url === '/api/workspace') return await state()
       const file = url === '/' ? '/index.html' : url
       const type = mime[extname(file)]
       if (!type || !/^\/(assets\/)?[a-zA-Z0-9_-]+\.[a-z0-9]+$/.test(file) || !existsSync('dist' + file))
@@ -140,9 +149,21 @@ const server = createServer(async (req, res) => {
       body += chunk
       if (body.length > 256000) return json(413, 'Feature too large')
     }
-    const { revision, flow, remove, retry } = JSON.parse(body)
+    const { revision, flow, remove, retry, toggle, enabled } = JSON.parse(body)
     if (revision !== store.revision)
       return json(409, 'This workspace changed in another tab. Reload before saving.')
+    if (toggle !== undefined) {
+      if (!db?.isReady) return json(503, 'Connect Redis to change command settings.')
+      if (
+        typeof enabled !== 'boolean' ||
+        !directory.some(
+          (e) => e.category !== 'Controls' && (e.name === toggle || 'module:' + e.category === toggle),
+        )
+      )
+        return json(400, 'Invalid setting')
+      await switches(db, guild).set(toggle, enabled)
+      return await state()
+    }
     if (!retry) {
       let flows = store.flows.filter((f) => f.id !== (remove || flow?.id))
       if (!remove) {
@@ -162,7 +183,7 @@ const server = createServer(async (req, res) => {
     } catch {
       console.warn('Discord sync failed. Check connection settings.')
     }
-    state()
+    await state()
   } catch (error) {
     if (error instanceof Conflict) return json(409, 'Workspace changed. Refresh first.')
     if (error instanceof SyntaxError || error instanceof TypeError)
