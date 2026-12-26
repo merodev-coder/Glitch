@@ -5,22 +5,28 @@ import { useCopyFeedback } from './components/use-copy-feedback'
 
 export function Signal({ paused }: { paused: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null)
+  const exhibit = useRef<ReturnType<typeof import('./exhibit').mount> | null>(null)
+  const stopped = useRef(paused)
+  useEffect(() => {
+    stopped.current = paused
+    exhibit.current?.pause(paused)
+  }, [paused])
   const [fallback, failed] = useState(false)
   useEffect(() => {
-    let disposed = false,
-      release: (() => void) | undefined
+    let disposed = false
     import('./exhibit')
       .then(({ mount }) => {
-        if (!disposed && ref.current) release = mount(ref.current, paused)
+        if (!disposed && ref.current) exhibit.current = mount(ref.current, stopped.current)
       })
       .catch(() => {
         if (!disposed) failed(true)
       })
     return () => {
       disposed = true
-      release?.()
+      exhibit.current?.dispose()
+      exhibit.current = null
     }
-  }, [paused])
+  }, [])
   return (
     <div
       className="signal"
@@ -91,7 +97,17 @@ export function Explorer() {
         <>
           <div className="rows">
             {list.map((c) => (
-              <button key={c.name} aria-pressed={active === c} onClick={() => focus(c.name)}>
+              <button
+                key={c.name}
+                aria-pressed={active === c}
+                onClick={() => {
+                  focus(c.name)
+                  if (matchMedia('(max-width:840px)').matches)
+                    requestAnimationFrame(() =>
+                      document.querySelector('.spec')?.scrollIntoView({ block: 'nearest' }),
+                    )
+                }}
+              >
                 <strong>/{c.name}</strong>
                 <small>{c.category}</small>
                 <ChevronRight size={16} />
@@ -113,7 +129,7 @@ export function Explorer() {
               </button>
             </div>
           </div>
-          <article className="spec" key={active.name}>
+          <article aria-live="polite" className="spec" key={active.name}>
             <span className="eyebrow">{active.category}</span>
             <h3>/{active.name}</h3>
             <p>{active.description}</p>
