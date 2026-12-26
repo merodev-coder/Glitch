@@ -1,0 +1,227 @@
+/* The hands occupy the outer 36% of each side of the original hero. Anchor
+   each crop to its own wrist so the fingertips follow slightly different arcs. */
+@media (prefers-reduced-motion: no-preference) {
+  .glitch-landing:not(.motion-off) {
+    & .lp-hands {
+      background: none;
+      clip-path: none;
+      pointer-events: none;
+    }
+    /* Feather the clipped edge of the hood's glow between the moving layers. */
+    & .lp-hood {
+      mask-image: linear-gradient(90deg, transparent 36%, #000 37.2% 61.6%, transparent 63%);
+    }
+    & .lp-hands::before,
+    & .lp-hands::after {
+      content: '';
+      position: absolute;
+      bottom: 0;
+      width: 36%;
+      height: 66%;
+      background: url('/hero.png') left bottom / 277.77778% auto no-repeat;
+    }
+    & .lp-hands::before {
+      left: 0;
+      mask-image: linear-gradient(90deg, #000 99%, transparent);
+      transform-origin: 20% 24%;
+      animation: glitch-reach-left 6.35s -1.3s ease-in-out infinite;
+    }
+    & .lp-hands::after {
+      right: 0;
+      mask-image: linear-gradient(90deg, transparent, #000 4%);
+      background-position: right bottom;
+      transform-origin: 82% 72%;
+      animation: glitch-reach-right 7.85s -4.3s ease-in-out infinite;
+    }
+
+    /* The original glyphs stay visible. Only a narrow duplicate band shifts. */
+    & .lp-line[data-text] {
+      position: relative;
+      display: inline-block;
+    }
+    & .lp-line[data-text]::after {
+      content: attr(data-text) / '';
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      user-select: none;
+      animation: glitch-type-cut 6.1s -1.85s steps(1) infinite;
+    }
+    & .lp-line[data-text]:last-child::after {
+      animation-duration: 8.7s;
+      animation-delay: -0.37s;
+      animation-direction: reverse;
+    }
+
+    /* Staggered color separation leaves interactive targets stationary. */
+    & :is(.lp-brand, .lp-shortcut, .lp-hero > p, .lp-nav > button, main h2, .site-foot :is(button, a)) {
+      animation: glitch-ink var(--ink-period, 12.7s) var(--ink-delay, -2.1s) steps(1) infinite;
+    }
+    & .lp-brand {
+      --ink-period: 7.6s;
+      --ink-delay: -4.85s;
+    }
+    & .lp-shortcut {
+      --ink-period: 14.25s;
+      --ink-delay: -7.15s;
+    }
+    & .lp-hero > p {
+      --ink-period: 9.3s;
+      --ink-delay: -3.2s;
+    }
+    & .lp-nav > button:nth-child(2) {
+      --ink-period: 14.9s;
+      --ink-delay: -5.3s;
+    }
+    & .lp-nav > button:nth-child(3) {
+      --ink-period: 13.3s;
+      --ink-delay: -8.14s;
+    }
+    & .lp-nav > button:nth-child(4) {
+      --ink-period: 15.4s;
+      --ink-delay: -2.8s;
+    }
+    & .lp-nav > button:nth-child(5) {
+      --ink-period: 17.9s;
+      --ink-delay: -6.9s;
+    }
+    & main section:nth-child(even) h2 {
+      --ink-period: 10.3s;
+      --ink-delay: -3.8s;
+    }
+    & main section:nth-child(3n) h2 {
+      --ink-period: 8.4s;
+      --ink-delay: -1.65s;
+    }
+    & .foot-grid > div:nth-child(2) {
+      --ink-period: 13.65s;
+    }
+    & .foot-grid > div:nth-child(3) {
+      --ink-period: 10.15s;
+    }
+    & .foot-grid > div:nth-child(4) {
+      --ink-period: 14.95s;
+    }
+    & .foot-grid :is(a, button):nth-child(2) {
+      --ink-delay: -1.9s;
+    }
+    & .foot-grid :is(a, button):nth-child(3) {
+      --ink-delay: -6.8s;
+    }
+    & .foot-grid :is(a, button):nth-child(4) {
+      --ink-delay: -4.3s;
+    }
+    & .motion-toggle {
+      animation: none;
+    }
+  }
+}
+
+@keyframes glitch-reach-left {
+  0%,
+  100% {
+    transform: translate(-6%, -0.5%) rotate(-1.2deg) scale(1.05);
+  }
+  36% {
+    transform: translate(-2.9%, 1.2%) rotate(1.2deg) scale(1.05);
+  }
+  53% {
+    transform: translate(-3.6%, 0.4%) rotate(0.45deg) scale(1.05);
+  }
+  73% {
+    transform: translate(-2.1%, 0.9%) rotate(1.8deg) scale(1.05);
+  }
+}
+@keyframes glitch-reach-right {
+  0%,
+  100% {
+    transform: translate(5.6%, 1.2%) rotate(-1.4deg) scale(1.055);
+  }
+  28% {
+    transform: translate(2.2%, -0.6%) rotate(1.6deg) scale(1.055);
+  }
+  61% {
+    transform: translate(4.8%, 0.35%) rotate(-1.7deg) scale(1.055);
+  }
+  76% {
+    transform: translate(3.1%, -0.4%) rotate(0.7deg) scale(1.055);
+  }
+}
+@keyframes glitch-type-cut {
+  0%,
+  68%,
+  72%,
+  100% {
+    opacity: 0;
+  }
+  69% {
+    opacity: 0.95;
+    clip-path: inset(26% 0 63%);
+    transform: translateX(-0.105em);
+    text-shadow: 3px 0 var(--lp-lilac);
+  }
+  70.2% {
+    opacity: 0.85;
+    clip-path: inset(62% 0 28%);
+    transform: translateX(0.065em);
+    text-shadow: -2px 0 var(--lp-peach);
+  }
+  71.3% {
+    opacity: 0.72;
+    clip-path: inset(52% 0 44%);
+    transform: translateX(-0.055em);
+  }
+}
+@keyframes glitch-ink {
+  0%,
+  69%,
+  71.55%,
+  100% {
+    text-shadow: none;
+  }
+  70% {
+    text-shadow:
+      -0.09em 0 #ddabffb0,
+      0.09em 0 #ffc1a09e;
+  }
+  70.75% {
+    text-shadow:
+      0.055em 0 #ddabff9c,
+      -0.055em 0 #ffc1a086;
+  }
+}
+
+.glitch-landing.motion-off {
+  & *,
+  & *::before,
+  & *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+  & .lp-hood::before,
+  & .lp-hood::after {
+    content: none;
+  }
+  & .lp-hood,
+  & .lp-cta:hover {
+    transform: none !important;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .glitch-landing {
+    & *,
+    & *::before,
+    & *::after {
+      animation: none !important;
+      transition: none !important;
+    }
+    & .lp-hood::before,
+    & .lp-hood::after {
+      content: none;
+    }
+    & .lp-hood,
+    & .lp-cta:hover {
+      transform: none !important;
+    }
+  }
+}

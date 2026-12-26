@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef } from 'react'
 import {
   House,
+  Trophy,
+  Terminal,
   Layers,
   Workflow,
   Activity as Pulse,
@@ -28,12 +30,16 @@ import { templates } from '../templates'
 import { type Page, type Workspace, type Update, icons, names, triggerOf, title, uid } from './model'
 import GlassButton from './components/liquid-glass/glass-button'
 import Activity from './Activity'
+import Rewards from './Rewards'
+import Commands from './Commands'
 import './dashboard.css'
 
 const links = [
   ['home', 'Overview', House],
   ['features', 'My features', Workflow],
   ['library', 'Command library', Layers],
+  ['commands', 'Bot commands', Terminal],
+  ['rewards', 'Rewards & shop', Trophy],
   ['activity', 'Activity', Pulse],
   ['help', 'Setup & docs', BookOpen],
 ] as const
@@ -43,6 +49,8 @@ type Props = {
   open: (page: Page, flow?: Flow) => void
   update: (change: Update) => Promise<void>
   refresh: () => Promise<void>
+  onTheme: (id: string) => void
+  signOut?: () => void
 }
 function matches(f: Flow, needle: string) {
   const t = triggerOf(f)
@@ -51,7 +59,7 @@ function matches(f: Flow, needle: string) {
     .toLowerCase()
     .includes(needle.toLowerCase().trim())
 }
-export default function Dashboard({ page, data, open, update, refresh }: Props) {
+export default function Dashboard({ page, data, open, update, refresh, onTheme, signOut }: Props) {
   const { bot, flows } = data
   const [mobile, menu] = useState(false)
   const [collapsed, collapse] = useState(false)
@@ -155,6 +163,21 @@ export default function Dashboard({ page, data, open, update, refresh }: Props) 
           ))}
         </nav>
         <div className="grow" />
+        {signOut && (
+          <button className="btn" onClick={signOut}>
+            Sign out
+          </button>
+        )}
+        {signOut && (
+          <a
+            className="btn"
+            href={bot.discord || 'https://discord.com/app'}
+            target="_blank"
+            rel="noreferrer"
+          >
+            Open Discord <ArrowUpRight />
+          </a>
+        )}
         <button className="row connect" onClick={() => go('help')}>
           {bot.connected ? <Check /> : <Unplug />}
           {bot.connected ? 'Discord connected' : 'Connect Discord'}
@@ -193,7 +216,11 @@ export default function Dashboard({ page, data, open, update, refresh }: Props) 
               {message || bot.error}
             </div>
           )}
-          {page === 'activity' ? (
+          {page === 'commands' ? (
+            <Commands bot={bot} toggle={(toggle, enabled) => action({ toggle, enabled })} busy={busy} />
+          ) : page === 'rewards' ? (
+            <Rewards onTheme={onTheme} />
+          ) : page === 'activity' ? (
             <Activity data={data} />
           ) : page === 'help' ? (
             <Guide
@@ -418,6 +445,13 @@ function Guide({
         </button>
       </section>
       <h2>Connect your server</h2>
+      <p>
+        Set up Supabase and GitHub first. Follow the{' '}
+        <a href="https://github.com/merodev-coder/Glitch#setup" target="_blank" rel="noreferrer">
+          owner setup guide
+        </a>{' '}
+        for the database and login settings.
+      </p>
       <ol>
         <li>
           Create a bot in the{' '}
