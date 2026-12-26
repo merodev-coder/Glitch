@@ -95,3 +95,25 @@ npm run build
 The tests cover graph validation, workflow execution, command ownership, mocked Discord delivery and an isolated local API. They require no live bot credentials. The build runs TypeScript checks and bundles the frontend in `dist/`.
 
 After building, run `node smoke.mjs` with Chrome installed for the desktop and mobile browser checks. These use an isolated workspace on port 43819 and write screenshots to `.test-artifacts/`.
+
+## Keeping Glitch on free plans
+
+Run one backend with a persistent private data folder. Keep the local HTTP server off the public internet. Before deploying a public frontend, configure HTTPS, trusted origins, secure session cookies and edge rate limits. Never expose the service key, Discord token or Redis URL to browser code.
+
+The daily counters in data/usage.json survive restarts when Supabase or Redis is configured. Preserve that file across deploys. Only one process may use it. A missing file starts a new budget. A broken file blocks startup and write errors block new reservations. Short burst limits reset on restart.
+
+| Activity | Daily maximum across one installation |
+| --- | ---: |
+| XP candidates (one per member per minute) | 2,200 |
+| Discord commands (8 per user per minute, 80 per hour) | 800 |
+| Member workflow executions | 250 |
+| Rewards API requests (60 per account per hour) | 400 |
+| Progress email attempts | 40 |
+| Workspace requests | 300 |
+| Sign-in starts | 120 |
+| Activity batch saves | 96 |
+| Cloud startup attempts | 30 |
+
+Daily limits reset at midnight UTC. Limits can stop legitimate traffic if exhausted. API requests can return HTTP 429. Excess XP candidates and member workflows are skipped. Dashboard edits save immediately, with a 1 MiB limit for combined workflow definitions. History appears immediately but saves in batches every 15 minutes when active. A crash or restart can lose pending history. Check usage.ts for defaults.
+
+These limits count application actions. One action may make multiple provider requests. Other apps, direct requests to public APIs, reconnections and provider billing rules are outside this ledger. Keep each account on Free, leave paid overages off and check the provider dashboards. Adding a payment method to Upstash moves free resources to paid plans. Avoid uptime pings and restart loops. Use the existing Supabase RLS schema, review public table grants and restrict unused Auth providers in the hosted project before launch.
