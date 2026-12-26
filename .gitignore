@@ -7,3 +7,5 @@ data/
 Glitch-concepts/
 *.log
 .test-artifacts/
+
+supabase/.temp/
