@@ -1,3 +1,4 @@
+import { usageGuard } from './usage.ts'
 import { native, dispatch, switches } from './native.ts'
 import { layout } from './command-layout.ts'
 import { economy } from './progression/index.ts'
@@ -266,6 +267,7 @@ export function startDiscord(
   getFlows: () => Flow[],
   record: (id: string, ok: boolean) => void,
   db: RedisClientType | null = null,
+  guard = usageGuard(),
 ) {
   const token = process.env.DISCORD_TOKEN?.trim()
   const guildId = process.env.DISCORD_GUILD_ID?.trim() || ''
@@ -371,6 +373,7 @@ export function startDiscord(
 
   client.on(Events.MessageCreate, async (m) => {
     if (!db?.isReady || m.guildId !== guildId || m.author.bot || m.webhookId || m.system) return
+    if (!guard.message(m.author.id)) return
     try {
       if (!(await switches(db, guildId).read()).includes('module:Rewards'))
         await economy(db, guildId).message(m.author.id, m.author.username)
@@ -387,6 +390,15 @@ export function startDiscord(
       !registry?.managed.has(event.commandId)
     )
       return
+    if (!guard.command(event.user.id)) {
+      await event
+        .reply({
+          content: 'Command limit reached. Try later. Daily limits reset at midnight UTC.',
+          flags: MessageFlags.Ephemeral,
+        })
+        .catch(() => {})
+      return
+    }
     const name = event.isChatInputCommand()
       ? routes.resolve(event.commandName, event.options.getSubcommand(false))
       : event.commandName
@@ -425,8 +437,10 @@ export function startDiscord(
   ) {
     if (member.guild.id !== guildId) return
     for (const flow of getFlows()) {
-      if (flow.enabled && flow.nodes.some((n) => n.type === type))
+      if (flow.enabled && flow.nodes.some((n) => n.type === type)) {
+        if (!guard.member(member.id)) return
         await execute(flow, member.guild, member.user)
+      }
     }
   }
   client.on(Events.GuildMemberAdd, (m) => memberEvent(m, 'join'))

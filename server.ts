@@ -1,3 +1,4 @@
+import { usageGuard } from './usage.ts'
 import { switches } from './native.ts'
 import { createServer } from 'node:http'
 import { readFileSync, existsSync } from 'node:fs'
@@ -12,13 +13,18 @@ import { directory } from './directory.ts'
 
 const port = Number(process.env.PORT || 4173)
 const dir = process.env.GLITCH_DATA || 'data'
-const auth = createAuth(port)
+const auth = createAuth(port, process.env, fetch, () => guard.take('login'))
 const guild = process.env.DISCORD_GUILD_ID?.trim() || 'local'
 if (
   (process.env.DISCORD_TOKEN || process.env.SUPABASE_URL || process.env.GITHUB_OWNER_ID) &&
   !auth.configured
 )
   throw new Error('Configure GitHub sign-in and GITHUB_OWNER_ID before activating Discord.')
+const guard: ReturnType<typeof usageGuard> = usageGuard(
+  auth.configured || process.env.REDIS_URL ? dir : undefined,
+)
+if (auth.configured && !guard.take('startup'))
+  throw new Error('Cloud startup budget unavailable. Check usage ledger and daily limit.')
 const repository = await storage(dir)
 const db = connectCache()
 let store = repository.initial
@@ -33,15 +39,33 @@ function persist(make: () => Store) {
   return task
 }
 class Conflict extends Error {}
+// Serve new activity immediately. A busy server needs at most one history save per 15 minutes.
+let pendingRuns: Store['runs'] = []
+let flushing = false
+setInterval(
+  async () => {
+    if (flushing || !pendingRuns.length || !guard.take('history')) return
+    flushing = true
+    const batch = pendingRuns
+    try {
+      await persist(() => ({ ...store, runs: [...batch, ...store.runs].slice(0, 5000) }))
+      const saved = new Set(batch)
+      pendingRuns = pendingRuns.filter((r) => !saved.has(r))
+    } catch {
+      console.error('Could not save activity batch.')
+    } finally {
+      flushing = false
+    }
+  },
+  15 * 60 * 1000,
+).unref()
 const bot = startDiscord(
   () => store.flows,
   (id, ok) => {
-    const at = Date.now()
-    void persist(() => ({ ...store, runs: [{ id, ok, at }, ...store.runs].slice(0, 5000) })).catch(() =>
-      console.error('Could not write run history.'),
-    )
+    pendingRuns = [{ id, ok, at: Date.now() }, ...pendingRuns].slice(0, 5000)
   },
   db,
+  guard,
 )
 const mime: Record<string, string> = {
   '.html': 'text/html',
@@ -88,10 +112,17 @@ const server = createServer(async (req, res) => {
     res.writeHead(302, { Location: 'http://127.0.0.1:' + port + '/' })
     return res.end()
   }
+  const limited = () =>
+    json(429, 'Glitch usage limit reached. Try later. Daily limits reset at midnight UTC.')
+  if (url === '/auth/github' || url === '/auth/github/callback') {
+    if (!guard.allow('auth', 16)) return limited()
+  }
+  if (url.startsWith('/api/') && !guard.allow('api', 120)) return limited()
   const user = auth.session(req)
   const state = async () =>
     json(200, {
       ...store,
+      runs: [...pendingRuns, ...store.runs].slice(0, 5000),
       bot: { ...bot.status(), ready: !!db?.isReady, disabled: await switches(db, guild).read() },
     })
   try {
@@ -119,13 +150,26 @@ const server = createServer(async (req, res) => {
         action = JSON.parse(body)
         if (!action || typeof action !== 'object') return json(400, 'Invalid request')
       }
+      if (
+        !guard.allow('rewards:' + (user.id ?? 'local'), 15) ||
+        !guard.allow('rewards', 50) ||
+        !guard.allow('rewards-hour:' + (user.id ?? 'local'), 60, 3600000) ||
+        !guard.take('rewards')
+      )
+        return limited()
+      if (action?.action === 'email' && !guard.allow('mail:' + user.id, 3, 3600000)) return limited()
       try {
-        return json(200, await rewards(db, guild, user, auth.email(req), page, action))
+        return json(
+          200,
+          await rewards(db, guild, user, auth.email(req), page, action, () => guard.take('email')),
+        )
       } catch (e) {
         return json(400, rewardError(e))
       }
     }
     if (url.startsWith('/api/') && !auth.allowed(req)) return json(403, 'Owner sign-in required.')
+    if (url === '/api/workspace' && (!guard.allow('workspace', 40) || !guard.take('workspace')))
+      return limited()
     if (req.method === 'GET') {
       if (url === '/api/workspace') return await state()
       const file = url === '/' ? '/index.html' : url
@@ -149,6 +193,7 @@ const server = createServer(async (req, res) => {
       body += chunk
       if (body.length > 256000) return json(413, 'Feature too large')
     }
+    if (!guard.allow('edits', 15)) return limited()
     const { revision, flow, remove, retry, toggle, enabled } = JSON.parse(body)
     if (revision !== store.revision)
       return json(409, 'This workspace changed in another tab. Reload before saving.')
@@ -172,6 +217,8 @@ const server = createServer(async (req, res) => {
         if (duplicate(flow)) return json(409, 'That command name is taken. Choose another name.')
         flows = [flow, ...flows]
       }
+      if (Buffer.byteLength(JSON.stringify(flows)) > 1024 * 1024)
+        return json(413, 'Workflow storage limit reached (1 MiB).')
       await persist(() => {
         if (revision !== store.revision) throw new Conflict()
         return { ...store, revision: revision + 1, flows }
@@ -191,4 +238,7 @@ const server = createServer(async (req, res) => {
     json(500, 'Could not update workspace. Check available storage.')
   }
 })
+server.requestTimeout = 15000
+server.headersTimeout = 10000
+server.maxConnections = 64
 server.listen(port, '127.0.0.1', () => console.log('Glitch → http://127.0.0.1:' + port))

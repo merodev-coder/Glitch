@@ -24,7 +24,18 @@ async function withServer(dir: string, check: (origin: string) => Promise<void>)
   const origin = 'http://127.0.0.1:' + port
   // Launch node directly so teardown terminates the actual server on Windows, too.
   const child = spawn(process.execPath, ['server.ts'], {
-    env: { ...process.env, PORT: port, GLITCH_DATA: dir, DISCORD_TOKEN: '', DISCORD_GUILD_ID: '' },
+    env: {
+      ...process.env,
+      REDIS_URL: '',
+      SUPABASE_URL: '',
+      SUPABASE_PUBLISHABLE_KEY: '',
+      SUPABASE_SECRET_KEY: '',
+      GITHUB_OWNER_ID: '',
+      PORT: port,
+      GLITCH_DATA: dir,
+      DISCORD_TOKEN: '',
+      DISCORD_GUILD_ID: '',
+    },
     windowsHide: true,
     stdio: ['ignore', 'pipe', 'inherit'],
   })
@@ -103,6 +114,24 @@ test('workspace API with Discord disabled', async (t) => {
       assert.equal((await (await post(origin, { revision: 1, retry: true })).json()).revision, 1)
     })
   })
+  await t.test(
+    'floods stop before storage and forged forwarding headers do not reset counters',
+    async () => {
+      await withServer(dir, async (origin) => {
+        for (let n = 0; n < 40; n++) {
+          const response = await fetch(origin + '/api/workspace', {
+            headers: { 'x-forwarded-for': '192.0.2.' + n },
+          })
+          assert.equal(response.status, 200)
+          await response.text()
+        }
+        assert.equal((await fetch(origin + '/api/workspace')).status, 429)
+        for (let n = 0; n < 16; n++)
+          assert.equal((await fetch(origin + '/auth/github', { redirect: 'manual' })).status, 303)
+        assert.equal((await fetch(origin + '/auth/github', { redirect: 'manual' })).status, 429)
+      })
+    },
+  )
   await t.test('restores the saved workflow on restart and accepts removal', async () => {
     await withServer(dir, async (origin) => {
       const state = await (await fetch(origin + '/api/workspace')).json()

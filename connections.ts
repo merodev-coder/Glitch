@@ -11,9 +11,10 @@ export function connectCache(): RedisClientType | null {
   const redis: RedisClientType = createClient({
     url,
     disableOfflineQueue: true,
+    commandsQueueMaxLength: 64,
     socket: {
       connectTimeout: 3000,
-      reconnectStrategy: (attempt) => Math.min(1000 + attempt * 500, 15000),
+      reconnectStrategy: (attempt) => Math.min(1000 * 2 ** Math.min(attempt, 9), 300000),
     },
   })
   redis.on('error', () => {
