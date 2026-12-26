@@ -64,7 +64,8 @@ export async function rewards(
   body?: Record<string, unknown>,
   reserveEmail = () => true,
 ) {
-  const id = user.id ? 'gh-' + user.id : 'local'
+  const connected = user.provider === 'discord' && user.authenticated && !!user.id
+  const id = connected ? user.id! : user.id ? 'gh-' + user.id : 'local'
   const name = user.login || 'Local preview'
   const service = economy(db, guild)
   const canEmail = !!(email && process.env.RESEND_API_KEY && process.env.RESEND_FROM)
@@ -77,6 +78,7 @@ export async function rewards(
         break
       case 'link': {
         if (
+          connected ||
           !user.authenticated ||
           typeof body.code !== 'string' ||
           !/^[-_a-zA-Z0-9]{8}$/.test(body.code)
@@ -112,7 +114,7 @@ export async function rewards(
     entries: entries.map(({ name, rank, xp, level }) => ({ name, rank, xp, level, id: 'rank-' + rank })),
     page,
     earned,
-    linked: profile.id !== id,
+    linked: connected || profile.id !== id,
     email: canEmail,
     login: user.authenticated,
   }

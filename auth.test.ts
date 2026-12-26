@@ -9,7 +9,7 @@ const origin = 'http://127.0.0.1:4173'
 const env = {
   SUPABASE_URL: 'https://example.supabase.co',
   SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test',
-  GITHUB_OWNER_ID: '42',
+  DISCORD_OWNER_ID: '42',
 }
 function request(url: string, cookie = '', method = 'GET', source?: string) {
   const req = new IncomingMessage(new Socket())
@@ -31,12 +31,16 @@ async function route(auth: ReturnType<typeof createAuth>, req: IncomingMessage) 
     cookie: cookies.at(-1)?.split(';')[0] || '',
   }
 }
-const callback = '/auth/github/callback?code=one-time'
+const callback = '/auth/discord/callback?code=one-time'
 
-function fixture(githubID = '42', verified = true) {
+function fixture(discordID = '42', verified = true, tokenID = discordID, member = true) {
   const calls: string[] = []
   let challenge = ''
   const stub: typeof fetch = async (input, init) => {
+    if (String(input) === 'https://discord.com/api/v10/users/@me') {
+      assert.equal(new Headers(init?.headers).get('Authorization'), 'Bearer discord-token')
+      return Response.json({ id: tokenID })
+    }
     const path = String(input).replace(env.SUPABASE_URL + '/auth/v1', '')
     calls.push(path)
     const headers = new Headers(init!.headers)
@@ -46,7 +50,7 @@ function fixture(githubID = '42', verified = true) {
       const body = JSON.parse(String(init?.body))
       assert.equal(body.auth_code, 'one-time')
       assert.equal(createHash('sha256').update(body.code_verifier).digest('base64url'), challenge)
-      return Response.json({ access_token: 'opaque', expires_in: 1800 })
+      return Response.json({ access_token: 'opaque', provider_token: 'discord-token', expires_in: 1800 })
     }
     assert.equal(headers.get('authorization'), 'Bearer opaque')
     if (path === '/logout?scope=local') return new Response(null, { status: 204 })
@@ -59,20 +63,20 @@ function fixture(githubID = '42', verified = true) {
       identities: [
         {
           user_id: 'authenticated-user',
-          provider: 'github',
-          id: githubID,
+          provider: 'discord',
+          id: discordID,
           identity_data: { user_name: 'ada' },
         },
       ],
     })
   }
-  const auth = createAuth(4173, env, stub)
+  const auth = createAuth(4173, env, stub, undefined, undefined, async () => member)
   async function begin() {
-    const { location, cookie } = await route(auth, request('/auth/github'))
+    const { location, cookie } = await route(auth, request('/auth/discord'))
     const redirect = new URL(location)
     assert.equal(redirect.origin, env.SUPABASE_URL)
-    assert.equal(redirect.searchParams.get('provider'), 'github')
-    assert.equal(redirect.searchParams.get('redirect_to'), origin + '/auth/github/callback')
+    assert.equal(redirect.searchParams.get('provider'), 'discord')
+    assert.equal(redirect.searchParams.get('redirect_to'), origin + '/auth/discord/callback')
     assert.equal(redirect.searchParams.get('code_challenge_method'), 's256')
     challenge = redirect.searchParams.get('code_challenge')!
     assert.equal(challenge.length, 43)
@@ -93,7 +97,7 @@ test('local demo closes on partial OAuth configuration or a live Discord token',
     { SUPABASE_URL: env.SUPABASE_URL },
     { ...env, SUPABASE_PUBLISHABLE_KEY: 'sb_secret_must_never_be_used' },
     { ...env, SUPABASE_URL: 'http://example.supabase.co' },
-    { ...env, GITHUB_OWNER_ID: 'octocat' },
+    { ...env, DISCORD_OWNER_ID: 'octocat' },
   ]) {
     const auth = createAuth(4173, settings)
     assert.equal(auth.configured, false)
@@ -116,6 +120,7 @@ test('Supabase PKCE is browser-bound, short lived, and consumed once', async (t)
     authenticated: true,
     owner: true,
     login: 'ada',
+    provider: 'discord',
     id: '42',
   })
   assert.equal(auth.email(signed), 'ada@example.invalid')
@@ -126,7 +131,7 @@ test('Supabase PKCE is browser-bound, short lived, and consumed once', async (t)
   assert.equal(calls.length, 3)
 })
 
-test('non-owner GitHub identity cannot claim admin rights via metadata', async () => {
+test('non-owner Discord identity cannot claim admin rights via metadata', async () => {
   const { auth, begin } = fixture('15', false)
   const login = await route(auth, request(callback, await begin()))
   const req = request('/', login.cookie)
@@ -158,7 +163,7 @@ test('missing provider identity or failed exchange cannot authenticate', async (
   const { auth, begin } = fixture('')
   assert.equal((await route(auth, request(callback, await begin()))).location, '/#auth-error')
   const denied = createAuth(4173, env, async () => new Response(null, { status: 401 }))
-  const init = await route(denied, request('/auth/github'))
+  const init = await route(denied, request('/auth/discord'))
   assert.equal((await route(denied, request(callback, init.cookie))).location, '/#auth-error')
 })
 
@@ -175,13 +180,20 @@ test('invalid login starts do not spend the daily budget and exhaustion blocks r
       return false
     },
   )
-  const other = request('/auth/github')
+  const other = request('/auth/discord')
   other.headers['sec-fetch-site'] = 'cross-site'
   assert.equal((await route(auth, other)).status, 403)
   assert.equal(attempts, 0)
-  const blocked = await route(auth, request('/auth/github'))
+  const blocked = await route(auth, request('/auth/discord'))
   assert.equal(blocked.status, 429)
   assert.equal(blocked.location, undefined)
   assert.equal(blocked.cookie, '')
   assert.equal(attempts, 1)
+})
+test('login requires matching Discord identity and membership', async () => {
+  for (const { auth, begin } of [fixture('42', true, '20'), fixture('42', true, '42', false)]) {
+    const result = await route(auth, request(callback, await begin()))
+    assert.equal(result.location, '/#auth-error')
+    assert.equal(auth.allowed(request('/', result.cookie)), false)
+  }
 })

@@ -446,8 +446,12 @@ function Guide({
       </section>
       <h2>Connect your server</h2>
       <p>
-        Set up Supabase and GitHub first. Follow the{' '}
-        <a href="https://github.com/merodev-coder/Glitch#setup" target="_blank" rel="noreferrer">
+        Set up Supabase and Discord first. Follow the{' '}
+        <a
+          href="https://github.com/merodev-coder/Glitch#discord-sign-in-and-online-storage"
+          target="_blank"
+          rel="noreferrer"
+        >
           owner setup guide
         </a>{' '}
         for the database and login settings.

@@ -7,6 +7,7 @@ export type Session = {
   owner: boolean
   id?: string
   login?: string
+  provider?: 'discord'
 }
 
 type Account = { id: string; login: string; email?: string }
@@ -38,23 +39,25 @@ function remember<T extends Ticket>(map: Map<string, T>, token: string, value: T
   map.set(token, value)
 }
 
-// Supabase verifies GitHub's OAuth state. The browser gets a single-use transaction
+// Supabase verifies Discord's OAuth state. The browser gets a single-use transaction
 // identifier and the PKCE verifier remains on this server for the entire round trip.
 export function createAuth(
   port: number,
   env: NodeJS.ProcessEnv = process.env,
   request = fetch,
   reserveLogin = () => true,
+  serverOwner?: () => string | undefined,
+  isMember?: (id: string) => Promise<boolean>,
 ) {
   const origin = 'http://127.0.0.1:' + port
-  const callback = '/auth/github/callback'
+  const callback = '/auth/discord/callback'
   const url = env.SUPABASE_URL?.trim().replace(/\/$/, '') || ''
   const key = env.SUPABASE_PUBLISHABLE_KEY?.trim() || ''
-  const owner = env.GITHUB_OWNER_ID?.trim() || ''
+  const owner = env.DISCORD_OWNER_ID?.trim() || ''
   const configured =
     /^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(url) &&
     /^sb_publishable_[\w-]+$/.test(key) &&
-    numericID.test(owner)
+    (owner ? numericID.test(owner) : !!serverOwner && !!env.DISCORD_TOKEN?.trim())
   const local = !url && !key && !owner && !env.DISCORD_TOKEN?.trim()
   const endpoint = url + '/auth/v1'
   const transactions = new Map<string, Ticket & { verifier: string }>()
@@ -71,7 +74,14 @@ export function createAuth(
   function session(req: IncomingMessage): Session {
     const user = account(req)
     return user
-      ? { configured, authenticated: true, owner: user.id === owner, id: user.id, login: user.login }
+      ? {
+          configured,
+          authenticated: true,
+          provider: 'discord',
+          owner: user.id === (owner || serverOwner?.()),
+          id: user.id,
+          login: user.login,
+        }
       : { configured, authenticated: false, owner: local }
   }
 
@@ -97,15 +107,26 @@ export function createAuth(
       if (!profile.ok) throw new Error('Identity verification failed')
       const user = await profile.json()
       const identities: Identity[] = Array.isArray(user.identities) ? user.identities : []
-      const github = identities.filter((i) => i.provider === 'github' && i.user_id === user.id)
-      if (!user.id || github.length !== 1) throw new Error('Missing GitHub identity')
+      const discord = identities.filter((i) => i.provider === 'discord' && i.user_id === user.id)
+      if (!user.id || discord.length !== 1) throw new Error('Missing Discord identity')
       // GoTrue serializes provider_id as id for backward compatibility. Do not
       // base authorization on login, email or editable user_metadata fields.
-      const identity = github[0]
+      const identity = discord[0]
       const id = identity.provider_id ?? identity.id
-      if (typeof id !== 'string' || !numericID.test(id)) throw new Error('Invalid GitHub identity')
+      if (typeof id !== 'string' || !numericID.test(id)) throw new Error('Invalid Discord identity')
+      if (!token.provider_token || typeof token.provider_token !== 'string')
+        throw new Error('Discord authorization missing')
+      const discordAccount = await request('https://discord.com/api/v10/users/@me', {
+        headers: { Authorization: 'Bearer ' + token.provider_token },
+        redirect: 'error',
+        signal: AbortSignal.timeout(8000),
+      })
+      if (!discordAccount.ok || (await discordAccount.json()).id !== id)
+        throw new Error('Discord identity mismatch')
+      if (isMember && !(await isMember(id)))
+        throw new Error('Join this Discord server before signing in')
       const name = identity.identity_data?.user_name ?? identity.identity_data?.preferred_username
-      const login = typeof name === 'string' && /^[\w-]{1,100}$/.test(name) ? name : 'github-' + id
+      const login = typeof name === 'string' && /^[\w-]{1,100}$/.test(name) ? name : 'discord-' + id
       const email =
         user.email_confirmed_at && typeof user.email === 'string' && /^[^@\s]+@[^@\s]+$/.test(user.email)
           ? user.email
@@ -125,9 +146,10 @@ export function createAuth(
     }
   }
 
+  let lastCheck = 0
   async function handle(req: IncomingMessage, res: ServerResponse) {
     const path = req.url?.split('?')[0]
-    if (path !== '/auth/github' && path !== callback && path !== '/auth/logout') return false
+    if (path !== '/auth/discord' && path !== callback && path !== '/auth/logout') return false
     res.setHeader('Cache-Control', 'no-store')
     res.setHeader('Referrer-Policy', 'no-referrer')
     function finish(status: number, location?: string) {
@@ -156,16 +178,26 @@ export function createAuth(
     const failed = () => finish(303, '/#auth-error')
     if (!configured) return failed()
     try {
-      if (path === '/auth/github') {
+      if (path === '/auth/discord') {
         if (req.headers['sec-fetch-site'] === 'cross-site') return finish(403)
         if (!reserveLogin()) return finish(429)
+        if (serverOwner && Date.now() - lastCheck > 60000) {
+          const settings = await request(endpoint + '/settings', {
+            headers: { apikey: key },
+            redirect: 'error',
+            signal: AbortSignal.timeout(5000),
+          })
+          if (!settings.ok || !(await settings.json()).external?.discord)
+            return finish(303, '/#discord-setup')
+          lastCheck = Date.now()
+        }
         const verifier = nonce()
         const state = nonce()
         transactions.delete(cookie(req, flow))
         remember(transactions, state, { verifier, expires: expiresIn(300) })
         set(flow, state, 300)
         const params = new URLSearchParams({
-          provider: 'github',
+          provider: 'discord',
           redirect_to: origin + callback,
           code_challenge: createHash('sha256').update(verifier).digest('base64url'),
           code_challenge_method: 's256',
