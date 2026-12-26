@@ -1,3 +1,6 @@
+import { dispatch } from './native.ts'
+import type { Interaction } from './bot/core.ts'
+import { MessageFlags } from 'discord.js'
 import { randomUUID } from 'node:crypto'
 import assert from 'node:assert/strict'
 import test from 'node:test'
@@ -41,6 +44,63 @@ test(
         await db.close()
       }
     })
+    await t.test(
+      'Discord reward commands share balances with the dashboard and deny unauthorized grants',
+      async () => {
+        const id = '904212345678901234'
+        const call = async (name: string, options: Record<string, unknown> = {}) => {
+          let answer = ''
+          let deferred = false
+          const i = {
+            guildId: elsewhere,
+            user: { id, username: 'Player' },
+            member: { permissions: { has: () => false } },
+            options: {
+              getUser: () => options.target ?? null,
+              getMember: () => options.target ?? null,
+              getInteger: () => options.amount ?? null,
+              getSubcommand: () => options.sub ?? null,
+              getString: (key: string) => options[key] ?? null,
+            },
+            deferReply: async ({ flags }: { flags: number }) => {
+              assert.equal(flags, MessageFlags.Ephemeral)
+              deferred = true
+            },
+            editReply: async ({ content }: { content: string }) => {
+              assert.ok(deferred)
+              answer = content
+            },
+          } as unknown as Interaction
+          await dispatch(i, name, db)
+          return answer
+        }
+        assert.match(await call('daily'), /Balance 20$/)
+        assert.match(await call('daily'), /Already claimed/)
+        for (let n = 0; n < 4; n++) assert.match(await call('work'), /\+5 points/)
+        assert.match(await call('shop', { action: 'buy', theme: 'mint' }), /Owned: .*mint/)
+        assert.match(await call('shop', { action: 'equip', theme: 'mint' }), /Active theme: mint/)
+        assert.match(
+          await call('points', { target: { id }, amount: 100, sub: 'increase' }),
+          /Manage Server/,
+        )
+        assert.match(await call('profile'), /0 points/)
+        assert.match(await call('leaderboard'), /Player/)
+        const link = (await call('link')).match(/\x60([\w-]{8})\x60/)
+        assert.ok(link)
+        const page = await rewards(db, elsewhere, session('458'), undefined, 1, {
+          action: 'link',
+          code: link[1],
+        })
+        assert.equal(page.linked, true)
+        assert.equal(page.profile.theme, 'mint')
+        assert.equal(page.profile.points, 0)
+        await db.del([
+          'glitch:' + elsewhere + ':profiles',
+          'glitch:' + elsewhere + ':identity',
+          'glitch:' + elsewhere + ':xp',
+        ])
+      },
+    )
     const read = (id: string, body?: Record<string, unknown>, server = guild, page = 1) =>
       rewards(db, server, session(id), undefined, page, body)
     const e = economy(db, guild)
