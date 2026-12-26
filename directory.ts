@@ -1,0 +1,30 @@
+import { catalog, type Entry } from './bot/catalog.ts'
+const economy = {
+  daily: 'Claim your daily points once per UTC day.',
+  work: 'Earn points for a shift, up to ten times a day.',
+  credits: 'Check a balance or send points to another member.',
+  points: 'View the standings or adjust a member’s balance as a manager.',
+  leaderboard: 'Find the highest XP earners in your server.',
+  profile: 'See level, rank, XP and points for a member.',
+  shop: 'Browse, buy and equip dashboard themes.',
+  link: 'Get a temporary code to link your Discord profile.',
+}
+const controls = {
+  command: 'Switch a built-in command on or off.',
+  module: 'Switch an entire category on or off.',
+  modules: 'Review which command categories are enabled.',
+  diagnose: 'Check a command’s settings and bot connection.',
+}
+export const reserved: Entry[] = [
+  ...Object.entries(economy).map(([name, description]) => ({ name, description, category: 'Rewards' })),
+  ...Object.entries(controls).map(([name, description]) => ({
+    name,
+    description,
+    category: 'Controls',
+  })),
+]
+export const directory = [...catalog, ...reserved]
+export const categories = [...new Set(directory.map((e) => e.category))]
+export const isDisabled = (name: string, disabled: string[]) =>
+  disabled.includes(name) ||
+  disabled.includes('module:' + directory.find((e) => e.name === name)?.category)
