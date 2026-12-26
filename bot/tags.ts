@@ -43,12 +43,16 @@ export const tags = {
       const needle = i.options.getString('search')?.toLowerCase().trim() || ''
       const root = prefix(i) + 'tags:'
       const names = new Set<string>()
+      let pages = 0
       for await (const batch of store(db).scanIterator({ MATCH: root + '*', COUNT: 100 })) {
         for (const key of batch) {
           const name = key.slice(root.length)
           if (name.includes(needle)) names.add(name)
         }
-        if (names.size >= 100) break
+        if (names.size >= 100 || ++pages >= 5)
+          return limit(
+            ([...names].sort().join(' · ') || 'No matches in this sample.') + ' (partial results)',
+          )
       }
       return names.size ? limit([...names].sort().join(' · ')) : 'No matching snippets.'
     },
