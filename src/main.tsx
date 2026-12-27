@@ -29,7 +29,8 @@ function App() {
   const [draft, set] = useState<Flow>()
   const [setup, show] = useState(false)
   const [error, report] = useState('')
-  const [user, session] = useState<Session>()
+  const [user, session] = useState<Session>({ owner: false, authenticated: false, configured: false })
+  const [pending, setPending] = useState(true)
   const [info, explain] = useState(['#auth-error', '#discord-setup'].includes(location.hash))
   async function refresh() {
     const next = await workspace()
@@ -61,7 +62,9 @@ function App() {
       }
       session(me)
     }
-    init().catch(() => report('Could not reach your local workspace. Start Glitch and reload.'))
+    init()
+      .catch(() => report('Glitch could not reach the server. Wait a moment and reload.'))
+      .finally(() => setPending(false))
   }, [])
   function closeInfo() {
     explain(false)
@@ -69,7 +72,7 @@ function App() {
       history.replaceState(null, '', location.pathname + location.search)
   }
   function signIn() {
-    if (user?.configured) location.assign('/auth/discord')
+    if (pending || user.configured) location.assign('/auth/discord')
     else explain(true)
   }
   function open(next: Page, flow?: Flow) {
@@ -91,19 +94,16 @@ function App() {
     const next = await workspace({ ...change, revision: data!.revision })
     load(next)
   }
-  if (!user)
-    return (
-      <div className="loading">
-        {error || 'Opening Glitch…'}
-        {error && (
+  return (
+    <Suspense fallback={<div className="loading">Opening Glitch…</div>}>
+      {error && (
+        <div role="alert" className="service-warning">
+          {error}{' '}
           <button className="btn" onClick={() => location.reload()}>
             Reload
           </button>
-        )}
-      </div>
-    )
-  return (
-    <Suspense fallback={<div className="loading">Opening Glitch…</div>}>
+        </div>
+      )}
       {page === 'site' ? (
         <Landing
           open={open}
