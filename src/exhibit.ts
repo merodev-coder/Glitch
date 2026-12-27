@@ -30,6 +30,7 @@ export function mount(canvas: HTMLCanvasElement, paused: boolean) {
     gaze = 0,
     aim = 0,
     pitch = 0,
+    eyeLift = 0,
     targetY = 0
   let stops: number[] = [],
     size = 0,
@@ -62,7 +63,7 @@ export function mount(canvas: HTMLCanvasElement, paused: boolean) {
     c.scale(1 + effort * pulse * 0.028, 1 - effort * pulse * 0.028)
     const glitch = t % 5.8 > 5.61
     const yaw = turn * 32 + gaze * 14 + effort * pulse * 7
-    const nod = Math.sin(t * 1.9) * 6 + pitch * 14 + effort * Math.cos(phase) * 12
+    const nod = Math.sin(t * 1.9) * 5 + pitch * (14 + 15 * effort) + effort * Math.cos(phase) * 4
     const ink = '#0b0c0b'
     // Loose blocks drift away from the back of the hood.
     for (let i = 0; i < 13; i++) {
@@ -119,7 +120,12 @@ export function mount(canvas: HTMLCanvasElement, paused: boolean) {
     for (const side of [-1, 1]) {
       const h = 59 * blink
       c.fillStyle = '#fff'
-      c.fillRect(side * 62 - 26 + yaw * 0.33 + gaze * 11, 166 + nod * 0.6 - h / 2, 52, h)
+      c.fillRect(
+        side * 62 - 26 + yaw * 0.33 + gaze * 11,
+        166 + nod * 0.32 + eyeLift * (4 + 23 * effort) - h / 2,
+        52,
+        h,
+      )
     }
     c.restore()
     if (glitch) {
@@ -172,18 +178,28 @@ export function mount(canvas: HTMLCanvasElement, paused: boolean) {
     const cross = Math.abs(span) > 0.3
     const arc = paused ? 0 : Math.sin(p * Math.PI) ** 2
     const stroke = Math.sin(phase)
-    const x = at(0) + (cross ? 0 : 0.044) * arc * (i % 2 ? -1 : 1)
+    const bend = cross ? 0 : 0.044 * (i % 2 ? -1 : 1)
+    const x = at(0) + bend * arc
     const follow = 1 - Math.exp(-dt * 7)
-    const heading = Math.tanh((0.5 - x) * 8 + span * speed * 4)
+    // Follow the tangent of the swim, including the smaller same-side arcs.
+    // Scrolling back reverses both the vertical look and the leading eye.
+    const tangent = span + bend * Math.PI * Math.sin(2 * Math.PI * p)
+    const lateral = phone && i === 0 ? x - 0.5 + p * tangent : tangent
+    const side = Math.tanh(lateral * Math.sign(speed) * 9)
+    const vertical = Math.tanh(speed * 3)
+    const intent = Math.tanh(Math.abs(speed) * 3)
+    const heading = mix(Math.tanh((0.5 - x) * 8), side, intent)
+    const eyeFollow = 1 - Math.exp(-dt * 20)
+    gaze += eyeFollow * (mix(aim, side, intent) - gaze)
+    eyeLift += eyeFollow * (mix(targetY, vertical, intent) - eyeLift)
     turn += follow * (heading - turn)
     wake += (turn - wake) * (1 - Math.exp(-dt * 4))
-    gaze += follow * (aim - gaze)
-    pitch += follow * (targetY - pitch)
+    pitch += follow * (eyeLift - pitch)
     const lean =
       effort *
       (0.11 * stroke + 0.16 * Math.tanh(speed) * Math.cos(p * Math.PI)) *
       (cross ? Math.sign(span) : 1)
-    bank += follow * (lean - bank)
+    bank += follow * (lean * 0.65 + turn * pitch * 0.13 * effort - bank)
     const shrink = phone ? clamp(scroll / stops[1]) : 0
     const exit = Math.max(0, scroll - stops.at(-1)!)
     const left = phone ? mix(0.5, 0.5 + (x - 0.5) * 1.32, shrink) : x
@@ -213,7 +229,7 @@ export function mount(canvas: HTMLCanvasElement, paused: boolean) {
     paused = value
     cancelAnimationFrame(frame)
     if (paused) {
-      time = bank = gaze = pitch = phase = speed = 0
+      time = bank = gaze = pitch = eyeLift = phase = speed = 0
       wake = -0.95
       draw(0)
     } else {
