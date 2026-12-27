@@ -65,6 +65,37 @@ export function readInputs(trigger: Block, getString: (name: string) => string |
 const commandKey = (type: number, name: string) => `${type}:${name}`
 class CommandConflict extends Error {}
 
+function validatedIds(ids: unknown) {
+  if (!Array.isArray(ids) || !ids.every((id) => typeof id === 'string' && /^\d{17,20}$/.test(id))) {
+    throw new CommandConflict('Invalid command registry. Restore a backup before syncing.')
+  }
+  return new Set<string>(ids)
+}
+
+export async function cloudRegistry(
+  db: Pick<RedisClientType, 'get' | 'set'>,
+  application: string,
+  guild: string,
+  seed = process.env.GLITCH_COMMAND_IDS,
+) {
+  const key = `glitch:${guild}:commands:${application}`
+  let saved = await db.get(key)
+  let ids: unknown
+  try {
+    ids = JSON.parse(saved ?? (seed?.trim() || '[]'))
+  } catch {
+    throw new CommandConflict('Check the command registry in Redis or GLITCH_COMMAND_IDS.')
+  }
+  const managed = validatedIds(ids)
+  async function persist() {
+    const next = JSON.stringify([...managed])
+    if (next === saved) return
+    await db.set(key, next)
+    saved = next
+  }
+  return { managed, persist }
+}
+
 export function commandRegistry(application: string, guild: string) {
   const dir = process.env.GLITCH_DATA || 'data'
   const file = join(dir, `commands-${application}-${guild}.json`)
@@ -79,10 +110,7 @@ export function commandRegistry(application: string, guild: string) {
       )
     }
   }
-  if (!Array.isArray(ids) || !ids.every((id) => typeof id === 'string' && /^\d{17,20}$/.test(id))) {
-    throw new CommandConflict('Invalid command registry. Restore a backup before syncing.')
-  }
-  const managed = new Set<string>(ids)
+  const managed = validatedIds(ids)
   function persist() {
     writeFileSync(file + '.tmp', JSON.stringify([...managed]), { mode: 0o600 })
     renameSync(file + '.tmp', file)
@@ -127,13 +155,13 @@ export async function syncCommands(
     }
   }
   for (const id of managed) if (!existing.has(id)) managed.delete(id)
-  persist()
+  await persist()
   // Retire disabled commands before adding replacements, even at the guild limit.
   for (const cmd of existing.values()) {
     if (managed.has(cmd.id) && !desired.has(commandKey(cmd.type, cmd.name))) {
       await cmd.delete()
       managed.delete(cmd.id)
-      persist()
+      await persist()
     }
   }
   for (const [key, spec] of desired) {
@@ -143,7 +171,7 @@ export async function syncCommands(
     } else {
       const created = await guild.commands.create(spec)
       managed.add(created.id)
-      persist()
+      await persist()
     }
   }
   return plan
@@ -311,6 +339,8 @@ export function startDiscord(
     }
   }
 
+  const render = !!(process.env.RENDER_EXTERNAL_URL || process.env.RENDER_EXTERNAL_HOSTNAME ||
+    process.env.RENDER === 'true')
   async function update() {
     const guild = getGuild()
     if (!client.isReady()) return
@@ -319,7 +349,12 @@ export function startDiscord(
       return
     }
     try {
-      registry ??= commandRegistry(client.user.id, guildId)
+      if (render) {
+        if (!db?.isReady) throw new CommandConflict('Connect Redis to sync Discord commands.')
+        registry ??= await cloudRegistry(db, client.user.id, guildId)
+      } else {
+        registry ??= commandRegistry(client.user.id, guildId)
+      }
       routes = await syncCommands(guild, getFlows(), registry.managed, registry.persist, native)
       error = undefined
     } catch (reason) {
@@ -448,6 +483,9 @@ export function startDiscord(
   client.on(Events.GuildMemberUpdate, (before, after) => {
     if (!before.partial && !before.premiumSinceTimestamp && after.premiumSinceTimestamp)
       return memberEvent(after, 'boost')
+  })
+  if (render) db?.on('ready', () => {
+    if (client.isReady()) void sync()
   })
   client.on(Events.ClientReady, sync)
   function syncGuild(guild: Guild) {
