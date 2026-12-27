@@ -1,3 +1,4 @@
+import { deployment } from './deployment.ts'
 import { usageGuard } from './usage.ts'
 import { switches } from './native.ts'
 import { createServer } from 'node:http'
@@ -12,6 +13,7 @@ import { rewards, rewardError } from './membership.ts'
 import { directory } from './directory.ts'
 
 const port = Number(process.env.PORT || 4173)
+const site = deployment(port, process.env)
 const dir = process.env.GLITCH_DATA || 'data'
 const auth: ReturnType<typeof createAuth> = createAuth(
   port,
@@ -109,13 +111,21 @@ const server = createServer(async (req, res) => {
     "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
   )
   const host = req.headers.host
-  if (
-    !['127.0.0.1:' + port, 'localhost:' + port].includes(host || '') ||
-    (req.headers.origin && req.headers.origin !== 'http://' + host)
-  )
-    return json(403, 'Local workspace only')
   const url = req.url?.split('?')[0] || '/'
-  if (host === 'localhost:' + port && req.method === 'GET' && url === '/') {
+  if (url === '/healthz' && (req.method === 'GET' || req.method === 'HEAD'))
+    return json(200, { ok: true })
+  if (!site.accepts(host, req.headers.origin)) return json(403, 'Unexpected host or origin')
+  if (site.hosted) {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000')
+    const frontend = req.headers['x-glitch-site']
+    if (frontend !== undefined && frontend !== site.origin)
+      return json(403, 'Configure PUBLIC_ORIGIN to match the website')
+    if (url === '/' && req.method === 'GET' && 'https://' + host !== site.origin) {
+      res.writeHead(302, { Location: site.origin + '/' })
+      return res.end()
+    }
+  }
+  if (!site.hosted && host === 'localhost:' + port && req.method === 'GET' && url === '/') {
     res.writeHead(302, { Location: 'http://127.0.0.1:' + port + '/' })
     return res.end()
   }
@@ -248,7 +258,9 @@ const server = createServer(async (req, res) => {
 server.requestTimeout = 15000
 server.headersTimeout = 10000
 server.maxConnections = 64
-server.listen(port, '127.0.0.1', () => console.log('Glitch → http://127.0.0.1:' + port))
+server.listen(port, site.bind, () =>
+  console.log('Glitch → ' + site.origin + ' listening on ' + site.bind + ':' + port),
+)
 if (repository.heartbeat && process.env.SUPABASE_HEARTBEAT !== 'false') {
   server.once('close', scheduleHeartbeat(repository.heartbeat))
 }

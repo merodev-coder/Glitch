@@ -125,3 +125,11 @@ These limits count application actions. One action may make multiple provider re
 ### Supabase connection check
 
 With a cloud workspace, the running Node server sends one read-only HEAD request every 140 seconds (about 617 per day). It targets only this guild's workspace version, returns no row contents and does not contact Redis or an Edge Function. Failures wait for the next interval. No check runs in offline mode or while the computer or process is stopped. Set SUPABASE_HEARTBEAT=false and restart to disable it. This consumes API requests and cannot guarantee uptime or extend Edge Function lifetime.
+
+## Hosting Glitch with Cloudflare Pages and Render
+
+1. Use Node 24 or newer and the repository root on both services. Build Pages with `npm run build` and publish `dist`. Deploy through Pages Git integration so the root `functions/` directory handles API and Discord login requests. Set `BACKEND_URL=https://glitch-co2x.onrender.com`. If moving the backend, also change the allowlist in pages-proxy.js.
+2. Use a Render Web Service with `npm ci --include=dev && npm run build`, start command `npm start` and health path `/healthz`. Leave PORT to Render. Set `PUBLIC_ORIGIN` to the exact HTTPS Pages address visitors use, without a path. Keep the Supabase, Discord, Redis and Resend credentials on Render only. Hosted mode disables local owner access.
+3. Enable Discord in Supabase and allow the Pages address followed by `/auth/discord/callback` in Authentication → URL Configuration. Use the Supabase provider callback in Discord. Confirm the guild workspace exists in Supabase before starting the bot.
+4. Stop any local bot using the same token. Set Render's `REDIS_URL` to the private Upstash rediss URL. For an existing installation, copy the entire JSON array from `data/commands-<application>-<guild>.json` into `GLITCH_COMMAND_IDS` on Render before syncing. Use only IDs from that bot and guild. Redis takes precedence once initialized. Keep a private backup. Unrecognized commands remain protected.
+5. Check `/healthz` on Render for HTTP availability, then verify Discord login and bot status through Pages. A sleeping web service cannot process Discord events or send heartbeats. Local usage counters can reset when Render replaces the filesystem, so they cannot guarantee a spending cap.

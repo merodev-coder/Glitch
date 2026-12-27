@@ -85,7 +85,8 @@ export async function storage(dir: string, env: NodeJS.ProcessEnv = process.env,
   // Never upload a local workspace or assume the local file belongs to this guild.
   if (
     !records.length &&
-    (existsSync(file) ||
+    ((env.DISCORD_TOKEN && (env.RENDER === 'true' || env.RENDER_EXTERNAL_URL || env.RENDER_EXTERNAL_HOSTNAME)) ||
+      existsSync(file) ||
       readdirSync(dir).some((f) => f.startsWith('commands-') && f.endsWith('-' + guild + '.json')))
   ) {
     throw new Error(

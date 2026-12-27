@@ -1,3 +1,4 @@
+import { deployment } from './deployment.ts'
 import { createHash, randomBytes } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 
@@ -49,7 +50,7 @@ export function createAuth(
   serverOwner?: () => string | undefined,
   isMember?: (id: string) => Promise<boolean>,
 ) {
-  const origin = 'http://127.0.0.1:' + port
+  const { origin, hosted, accepts } = deployment(port, env)
   const callback = '/auth/discord/callback'
   const url = env.SUPABASE_URL?.trim().replace(/\/$/, '') || ''
   const key = env.SUPABASE_PUBLISHABLE_KEY?.trim() || ''
@@ -58,12 +59,12 @@ export function createAuth(
     /^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(url) &&
     /^sb_publishable_[\w-]+$/.test(key) &&
     (owner ? numericID.test(owner) : !!serverOwner && !!env.DISCORD_TOKEN?.trim())
-  const local = !url && !key && !owner && !env.DISCORD_TOKEN?.trim()
+  const local = !hosted && !url && !key && !owner && !env.DISCORD_TOKEN?.trim()
   const endpoint = url + '/auth/v1'
   const transactions = new Map<string, Ticket & { verifier: string }>()
   const sessions = new Map<string, Ticket & Account>()
-  const sid = 'glitch_session_' + port
-  const flow = 'glitch_oauth_' + port
+  const sid = hosted ? '__Host-glitch_session' : 'glitch_session_' + port
+  const flow = hosted ? '__Host-glitch_oauth' : 'glitch_oauth_' + port
 
   function account(req: IncomingMessage) {
     const token = cookie(req, sid)
@@ -162,10 +163,19 @@ export function createAuth(
     function set(name: string, value: string, ttl: number) {
       res.appendHeader(
         'Set-Cookie',
-        name + '=' + value + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=' + ttl,
+        name +
+          '=' +
+          value +
+          '; Path=/; HttpOnly; SameSite=Lax; Max-Age=' +
+          ttl +
+          (hosted ? '; Secure' : ''),
       )
     }
-    if ('http://' + req.headers.host !== origin) return finish(403)
+    if (
+      !accepts(req.headers.host, req.headers.origin) ||
+      (!hosted && 'http://' + req.headers.host !== origin)
+    )
+      return finish(403)
     if (path === '/auth/logout') {
       if (req.method !== 'POST' || req.headers.origin !== origin) return finish(403)
       sessions.delete(cookie(req, sid))
