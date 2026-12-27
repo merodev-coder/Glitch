@@ -13,10 +13,19 @@ export async function onRequest({ request, env }) {
   const deny = (status) =>
     new Response('Glitch service unavailable', { status, headers: { 'Cache-Control': 'no-store' } })
   if (!routes.has(url.pathname)) return deny(404)
-  if (!['GET', 'POST'].includes(request.method)) return deny(405)
+  const post = request.method === 'POST'
+  if (post && !['/api/workspace', '/api/rewards', '/auth/logout'].includes(url.pathname)) return deny(405)
+  if (!post && (request.method !== 'GET' || url.pathname === '/auth/logout')) return deny(405)
+  if (url.search.length > 4096) return deny(414)
   if ((env.BACKEND_URL || backend).replace(/\/$/, '') !== backend) return deny(503)
   const origin = request.headers.get('origin')
   if ((origin !== null || request.method === 'POST') && origin !== url.origin) return deny(403)
+  if (post) {
+    const limit = url.pathname === '/api/workspace' ? 1048576 : 2048
+    if (Number(request.headers.get('content-length')) > limit) return deny(413)
+    if (url.pathname !== '/auth/logout' && request.headers.get('content-type') !== 'application/json')
+      return deny(415)
+  }
   const headers = new Headers({ 'x-glitch-site': url.origin })
   for (const key of ['origin', 'content-type', 'sec-fetch-site']) {
     const value = request.headers.get(key)

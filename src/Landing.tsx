@@ -1,3 +1,4 @@
+import { Controls, GuardDemo, GameDemo, FreePlan } from './Tour'
 import { useChapterScroll } from './useChapterScroll'
 import { useRef, useState, useEffect } from 'react'
 import { ChevronRight, ArrowUpRight, Lightbulb, Menu, MessageSquare, Play, X } from 'lucide-react'
@@ -65,9 +66,7 @@ function SuggestionDemo() {
           <img width="36" height="36" src="/glitch-mono.png" alt="" />
           <div>
             <strong>Glitch</strong>
-            <p>
-              {preview.find((effect) => effect.type === 'send')?.message.replace(/\*\*(.+?)\*\*/, '$1')}
-            </p>
+            <p>{preview.find((effect) => effect.type === 'send')?.message.replace(/\*\*(.+?)\*\*/, '$1')}</p>
             {preview
               .filter((effect) => effect.type === 'react')
               .map((effect) => effect.message)
@@ -181,7 +180,7 @@ export default function Landing({ open, invite, login, signIn, signedOut }: Land
           <div className="raster bottom" aria-hidden="true" />
           <Title />
           <div className="intro">
-            <p>Your all-in-one Discord bot for moderation, custom commands and community rewards.</p>
+            <p>Your Discord bot, your rules. Run the chat, reward regulars and build commands for free.</p>
             <div className="actions">
               {invite ? (
                 <a className="lp-cta" href={invite} target="_blank" rel="noreferrer">
@@ -196,6 +195,10 @@ export default function Landing({ open, invite, login, signIn, signedOut }: Land
                 See how it works <ChevronRight size={17} />
               </button>
             </div>
+            <div className="tour-links">
+              <button onClick={() => visit('lp-controls')}>Dashboard preview</button>
+              <button onClick={() => visit('lp-free')}>Free plan</button>
+            </div>
           </div>
           <Signal paused={off} />
         </section>
@@ -207,14 +210,15 @@ export default function Landing({ open, invite, login, signIn, signedOut }: Land
             )
           }
         />
+        <Controls />
+        <GuardDemo />
         <Explorer />
         <section id="lp-levels" className="lp-section grid" tabIndex={-1}>
           <div>
-            <span className="eyebrow">03 / Levels & themes</span>
+            <span className="eyebrow">05 / Levels & themes</span>
             <h2>Reward your regulars.</h2>
             <p>
-              Turn chat activity into XP. Members climb the leaderboard and spend points on dashboard
-              themes.
+              Turn chat activity into XP. Members climb the leaderboard and spend points on dashboard themes.
             </p>
             <button className="lp-link" onClick={() => open('rewards')}>
               Explore rewards <ArrowUpRight />
@@ -224,7 +228,7 @@ export default function Landing({ open, invite, login, signIn, signedOut }: Land
         </section>
         <section id="lp-build" className="lp-section grid" tabIndex={-1}>
           <div>
-            <span className="eyebrow">04 / No-code workflows</span>
+            <span className="eyebrow">06 / No-code workflows</span>
             <h2>Build a suggestion box.</h2>
             <p>
               Connect a trigger to an action, then test the result. Turn a member’s idea into a Discord
@@ -236,6 +240,8 @@ export default function Landing({ open, invite, login, signIn, signedOut }: Land
           </div>
           <SuggestionDemo />
         </section>
+        <GameDemo />
+        <FreePlan start={() => open('home')} />
         <Questions />
       </main>
       <Footer

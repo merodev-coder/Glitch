@@ -20,7 +20,11 @@ test('Render binds publicly without enabling the offline owner or trusting arbit
   assert.equal(site.accepts(new URL(backend).host, origin), true)
   assert.equal(site.accepts(new URL(backend).host, 'https://other.pages.dev'), false)
   assert.equal(site.accepts('example.invalid', undefined), false)
-  assert.equal(deployment(10000, { RENDER_EXTERNAL_URL: backend }).origin, backend)
+  const production = deployment(10000, { RENDER_EXTERNAL_URL: backend })
+  assert.equal(production.origin, 'https://glitch.merodev1310.workers.dev')
+  assert.equal(production.accepts(new URL(backend).host, 'https://other.workers.dev'), false)
+  const fork = 'https://other.onrender.com'
+  assert.equal(deployment(10000, { RENDER_EXTERNAL_URL: fork }).origin, fork)
   assert.throws(() => deployment(10000, { NODE_ENV: 'production' }))
   assert.throws(() => deployment(10000, { PUBLIC_ORIGIN: 'http://example.com' }))
   assert.equal(createAuth(10000, env).session({ headers: {} }).owner, false)
@@ -119,4 +123,17 @@ test('Worker routes session and sign-in before the HTML fallback', async t => {
   assert.equal((await (await call('/api/session')).json()).configured, true)
   assert.equal((await call('/auth/discord')).status, 303)
   assert.equal((await call('/api/unknown')).status, 404)
+})
+
+test('Cloudflare rejects unexpected methods, origins and oversized requests before forwarding', async t => {
+  const send = t.mock.method(globalThis, 'fetch', async () => new Response())
+  const check = async (path, method, headers = {}) =>
+    (await onRequest({ request: new Request(origin + path, { method, headers }), env: {} })).status
+  assert.equal(await check('/auth/logout', 'GET'), 405)
+  assert.equal(await check('/auth/discord', 'POST', { origin }), 405)
+  assert.equal(await check('/api/workspace', 'POST'), 403)
+  assert.equal(await check('/api/rewards', 'POST', { origin }), 415)
+  assert.equal(await check('/api/rewards', 'POST', { origin, 'content-length': '4096' }), 413)
+  assert.equal(await check('/auth/discord/callback?' + 'x'.repeat(4097), 'GET'), 414)
+  assert.equal(send.mock.callCount(), 0)
 })

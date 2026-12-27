@@ -147,7 +147,7 @@ export function Questions() {
   return (
     <section id="lp-faq" className="questions grid" tabIndex={-1}>
       <div>
-        <span className="eyebrow">05 / FAQ</span>
+        <span className="eyebrow">09 / FAQ</span>
         <h2>Good to know.</h2>
       </div>
       <div>
@@ -191,6 +191,8 @@ export function Footer({
         </div>
         <div>
           <strong>Product</strong>
+          <button onClick={() => visit('lp-controls')}>Dashboard preview</button>
+          <button onClick={() => visit('lp-guard')}>Moderation</button>
           <button onClick={() => visit('lp-demos')}>Discord demos</button>
           <button onClick={() => visit('lp-commands')}>Commands</button>
           <button onClick={() => visit('lp-build')}>Feature builder</button>
@@ -203,6 +205,8 @@ export function Footer({
         </div>
         <div>
           <strong>Resources</strong>
+          <button onClick={() => visit('lp-free')}>Free plan</button>
+          <button onClick={() => visit('lp-game')}>Games</button>
           <button onClick={() => visit('lp-faq')}>FAQ</button>
           <a href="https://github.com/merodev-coder/Glitch#readme" target="_blank" rel="noreferrer">
             Documentation <ExternalLink size={13} />
