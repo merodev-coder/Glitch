@@ -230,7 +230,8 @@
   }
 }
 .glitch-landing .chat-window img[src='/suggestions.png'] {
-  margin-top: -7.5%;
+  width: 119%;
+  margin: -7.9% -9.5%;
 }
 @media (pointer: coarse) and (prefers-reduced-motion: no-preference) {
   html:has(.glitch-landing:not(.motion-off)):not(:has(.shade)) {

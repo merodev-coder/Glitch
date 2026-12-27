@@ -65,6 +65,20 @@ try {
       return box.x + box.width / 2 > innerWidth / 2 === expected
     }, right)
   }
+  await page.evaluate(() => window.scrollTo(0, 0))
+  await page.mouse.move(400, 480)
+  await page.mouse.wheel(0, 100)
+  await page.waitForFunction(
+    () => Math.abs(document.querySelector('#lp-demos').getBoundingClientRect().top) < 1,
+  )
+  for (const name of ['First impressions', 'Community votes']) {
+    await click(name)
+    const img = page.locator('.chat-window img')
+    await img.evaluate((el) => el.decode())
+    assert.equal(await img.evaluate((el) => getComputedStyle(el).filter), 'none')
+  }
+  await page.mouse.wheel(0, -100)
+  await page.waitForFunction(() => window.scrollY === 0)
   await click('Pause motion')
   await page.evaluate(() => window.scrollTo(0, 0))
   await page.waitForTimeout(350)
