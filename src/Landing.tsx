@@ -6,7 +6,7 @@ import './landing.css'
 import { Signal, Explorer, LevelDemo } from './Signal'
 import { Footer, Questions, Showcase } from './Showcase'
 import './site.css'
-import {Title,Mark} from './Pixel'
+import { Title, Mark } from './Pixel'
 
 type LandingProps = {
   open: (
@@ -146,7 +146,7 @@ export default function Landing({ open, invite, login, signIn, signedOut }: Land
         }}
       >
         <div className="lp-brand">
-          <Mark/>
+          <Mark />
         </div>
         <button
           className="lp-toggle lp-glass"
@@ -174,22 +174,26 @@ export default function Landing({ open, invite, login, signIn, signedOut }: Land
       </header>
       <main>
         <section className="lp-hero">
-          <div className="raster top" aria-hidden="true"/><div className="raster bottom" aria-hidden="true"/>
-          <Title/>
+          <div className="raster top" aria-hidden="true" />
+          <div className="raster bottom" aria-hidden="true" />
+          <Title />
           <div className="intro">
-          <p>Your all-in-one Discord bot for moderation, custom commands and community rewards.</p>
-          <div className="actions">
-          {invite ? (
-            <a className="lp-cta" href={invite} target="_blank" rel="noreferrer">
-              Add to Discord <ArrowUpRight />
-            </a>
-          ) : (
-            <button className="lp-cta" onClick={() => open('home')}>
-              {signedOut ? 'Get started' : 'Open dashboard'} <ArrowUpRight />
-            </button>
-          )}
-          <button className="down" onClick={() => visit('lp-demos')}>See how it works <ChevronRight size={17} /></button>
-          </div></div>
+            <p>Your all-in-one Discord bot for moderation, custom commands and community rewards.</p>
+            <div className="actions">
+              {invite ? (
+                <a className="lp-cta" href={invite} target="_blank" rel="noreferrer">
+                  Add to Discord <ArrowUpRight />
+                </a>
+              ) : (
+                <button className="lp-cta" onClick={() => open('home')}>
+                  {signedOut ? 'Get started' : 'Open dashboard'} <ArrowUpRight />
+                </button>
+              )}
+              <button className="down" onClick={() => visit('lp-demos')}>
+                See how it works <ChevronRight size={17} />
+              </button>
+            </div>
+          </div>
           <Signal paused={off} />
         </section>
         <Showcase
@@ -202,7 +206,6 @@ export default function Landing({ open, invite, login, signIn, signedOut }: Land
         />
         <Explorer />
         <section id="lp-levels" className="lp-section grid" tabIndex={-1}>
-          
           <div>
             <span className="eyebrow">03 / Levels & themes</span>
             <h2>Reward your regulars.</h2>
@@ -213,7 +216,8 @@ export default function Landing({ open, invite, login, signIn, signedOut }: Land
             <button className="lp-link" onClick={() => open('rewards')}>
               Explore rewards <ArrowUpRight />
             </button>
-          </div><LevelDemo/>
+          </div>
+          <LevelDemo />
         </section>
         <section id="lp-build" className="lp-section grid" tabIndex={-1}>
           <div>

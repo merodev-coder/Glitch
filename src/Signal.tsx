@@ -28,11 +28,7 @@ export function Signal({ paused }: { paused: boolean }) {
     }
   }, [])
   return (
-    <div
-      className="signal"
-      role="img"
-      aria-label="Glitch, a floating pixel hood with two blinking eyes"
-    >
+    <div className="signal" role="img" aria-label="Glitch, a floating pixel hood with two blinking eyes">
       {fallback ? <div className="fallback">▪ ▪</div> : <canvas ref={ref} />}
     </div>
   )
