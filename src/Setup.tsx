@@ -120,7 +120,10 @@ export default function Setup({ start, cancel }: { start: (flow: Flow) => void; 
           {slash ? (
             <>
               Type <b>/{name.trim() || 'suggest'}</b> in chat.{' '}
-              {desc.trim() || 'For example, send a member’s idea to #suggestions.'}
+              {desc.trim() ||
+                (name.trim()
+                  ? 'Add a description so members know when to use it.'
+                  : 'For example, send a member’s idea to #suggestions.')}
             </>
           ) : (
             examples[kind]
