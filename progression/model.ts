@@ -20,7 +20,7 @@ export type Theme = {
 }
 
 export const themes: Theme[] = [
-  { id: 'default', name: 'Glitch', price: 0, colors: ['#0a090d', '#dfbeff', '#ffd3bf'] },
+  { id: 'default', name: 'Glitch', price: 0, colors: ['#eeefec', '#10110f', '#555752'] },
   { id: 'mint', name: 'Mint terminal', price: 40, colors: ['#071310', '#80f4bd', '#d1ffaf'] },
   { id: 'sunset', name: 'Afterglow', price: 100, colors: ['#1b0e14', '#ffb38b', '#ffacdb'] },
   { id: 'ocean', name: 'Deep tide', price: 175, colors: ['#050f1c', '#8ecbff', '#87f6f1'] },
