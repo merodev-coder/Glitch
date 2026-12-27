@@ -1,3 +1,4 @@
+import { Mark } from './Pixel'
 import { createRoot } from 'react-dom/client'
 import { useState, useEffect, lazy, Suspense } from 'react'
 import '@fontsource-variable/geist'
@@ -62,6 +63,11 @@ function App() {
     }
     init().catch(() => report('Could not reach your local workspace. Start Glitch and reload.'))
   }, [])
+  function closeInfo() {
+    explain(false)
+    if (info && ['#discord-setup', '#auth-error'].includes(location.hash))
+      history.replaceState(null, '', location.pathname + location.search)
+  }
   function signIn() {
     if (user?.configured) location.assign('/auth/discord')
     else explain(true)
@@ -146,53 +152,61 @@ function App() {
       )}
       {setup && <Setup start={(flow) => open('builder', flow)} cancel={() => show(false)} />}
       {info && (
-        <div className="shade">
-          <div className="modal" role="dialog" aria-label="Discord sign-in">
-            <h2>
-              {location.hash === '#discord-setup'
-                ? 'Discord sign-in is not enabled'
-                : user.configured
-                  ? 'Sign-in did not finish'
-                  : 'Connect Discord sign-in'}
-            </h2>
-            <p>
-              {user.configured
-                ? location.hash === '#discord-setup'
-                  ? 'The server owner needs to enable Discord in Supabase Authentication.'
-                  : 'Check that you belong to this Discord server and try again.'
-                : 'This instance needs Supabase Auth with the Discord provider. The owner can find the required settings in the setup guide.'}
-            </p>
-            <div className="row wrap">
-              <button className="btn" autoFocus onClick={() => explain(false)}>
-                Close
-              </button>
-              <a
-                className="btn"
-                target="_blank"
-                rel="noreferrer"
-                href="https://github.com/merodev-coder/Glitch#discord-sign-in-and-online-storage"
-              >
-                Setup guide ↗
-              </a>
-              {user.owner && (
-                <button
-                  className="btn primary"
-                  onClick={() => {
-                    explain(false)
-                    open('home')
-                  }}
-                >
-                  Local dashboard
-                </button>
-              )}
-              {user.configured && (
-                <button className="btn primary" onClick={signIn}>
-                  Try again
-                </button>
-              )}
-            </div>
+        <dialog
+          className="modal"
+          aria-label="Discord sign-in"
+          ref={(node) => {
+            if (node && !node.open) node.showModal()
+          }}
+          onCancel={closeInfo}
+        >
+          <div className="auth-brand">
+            <Mark /> Discord sign-in
           </div>
-        </div>
+          <h2>
+            {location.hash === '#discord-setup'
+              ? 'Discord sign-in is not enabled'
+              : user.configured
+                ? 'Sign-in did not finish'
+                : 'Connect Discord sign-in'}
+          </h2>
+          <p>
+            {user.configured
+              ? location.hash === '#discord-setup'
+                ? 'The server owner needs to enable Discord in Supabase Authentication.'
+                : 'Check that you belong to this Discord server and try again.'
+              : 'This instance needs Supabase Auth with the Discord provider. The owner can find the required settings in the setup guide.'}
+          </p>
+          <div className="row wrap">
+            <button className="btn" autoFocus onClick={closeInfo}>
+              Close
+            </button>
+            <a
+              className="btn"
+              target="_blank"
+              rel="noreferrer"
+              href="https://github.com/merodev-coder/Glitch#discord-sign-in-and-online-storage"
+            >
+              Setup guide ↗
+            </a>
+            {user.owner && (
+              <button
+                className="btn primary"
+                onClick={() => {
+                  closeInfo()
+                  open('home')
+                }}
+              >
+                Local dashboard
+              </button>
+            )}
+            {user.configured && (
+              <button className="btn primary" onClick={signIn}>
+                Try again
+              </button>
+            )}
+          </div>
+        </dialog>
       )}
     </Suspense>
   )
