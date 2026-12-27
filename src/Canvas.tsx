@@ -199,14 +199,14 @@ export default function Canvas({ flow, selected, select, change }: Props) {
           edges={flow.edges.map((e) => ({
             ...e,
             type: 'smoothstep',
-            style: e.port === 'fail' ? { stroke: '#f1a895', strokeDasharray: '5 5' } : undefined,
+            style: e.port === 'fail' ? { stroke: '#151614', strokeDasharray: '5 5' } : undefined,
             sourceHandle: e.port,
             selected: e.id === edge,
           }))}
           onInit={(api) => {
             view.current = api
           }}
-          colorMode="dark"
+          colorMode="light"
           fitView
           fitViewOptions={{ padding: 0.2, maxZoom: 1.1, minZoom: 0.58 }}
           minZoom={0.2}
@@ -241,7 +241,7 @@ export default function Canvas({ flow, selected, select, change }: Props) {
             })
           }}
         >
-          <Background gap={21} size={1.05} color="#39333e" />
+          <Background gap={21} size={1.05} color="#aeafa9" />
           <Controls showInteractive={false} fitViewOptions={{ padding: 0.2, maxZoom: 1.1 }} />
         </ReactFlow>
         {edge && (

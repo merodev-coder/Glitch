@@ -39,7 +39,7 @@
 
 .flow-sim summary:hover,
 .flow-sim details[open] summary {
-  color: #e5cef9;
+  color: var(--ink);
 }
 
 .flow-sim details .field {
@@ -49,18 +49,18 @@
 .flow-sim .sim-issues {
   display: grid;
   gap: 8px;
-  color: #ffd6c4;
-  border: 1px solid #f2a67a38;
-  background: #f2a67a0f;
-  border-radius: 12px;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  background: var(--soft);
+  border-radius: 3px;
   padding: 12px;
 }
 
 .flow-sim .sim-chat {
-  border-radius: 13px;
+  border-radius: 3px;
   border: 1px solid var(--line);
-  background: linear-gradient(145deg, #201f28, #16161b);
-  box-shadow: inset 0 1px 0 #ffffff0a;
+  background: var(--surface);
+  box-shadow: 0 3px 10px #0001;
   overflow: hidden;
 }
 
@@ -69,10 +69,10 @@
 }
 
 .flow-sim .sim-destination {
-  color: #dfdce6;
+  color: var(--ink);
   padding: 8px 12px;
-  background: #ffffff04;
-  border-bottom: 1px solid #ffffff0e;
+  background: var(--soft);
+  border-bottom: 1px solid var(--line);
   font-size: 12px;
   font-weight: 550;
 }
@@ -92,15 +92,16 @@
   display: flex;
   align-items: center;
   gap: 5px;
-  color: white;
+  color: var(--ink);
   font-size: 14px;
   font-weight: 600;
   margin-bottom: 3px;
 }
 
 .flow-sim .sim-author span {
-  background: #6552c3;
-  border-radius: 4px;
+  color: var(--surface);
+  background: var(--ink);
+  border-radius: 3px;
   padding: 1px 4px;
   font-size: 9px;
   letter-spacing: 0.02em;
@@ -108,12 +109,12 @@
 
 .flow-sim .sim-content {
   white-space: pre-wrap;
-  color: #e1dfe9;
+  color: var(--ink);
 }
 
 .flow-sim mark {
-  background: #7864e060;
-  color: #f3edff;
+  background: var(--soft);
+  color: var(--ink);
   border-radius: 3px;
   padding: 0 3px;
 }
@@ -127,9 +128,9 @@
 
 .flow-sim .sim-reactions span {
   padding: 2px 7px;
-  background: #ffffff09;
-  border: 1px solid #ffffff14;
-  border-radius: 8px;
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 3px;
 }
 
 .flow-sim .sim-reactions b {
@@ -144,7 +145,7 @@
 }
 
 .flow-sim .sim-private {
-  color: #c9bedc;
+  color: var(--ink);
   margin-top: 8px;
   font-size: 11px;
 }
