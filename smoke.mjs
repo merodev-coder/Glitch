@@ -49,11 +49,22 @@ try {
   await page.waitForFunction(() => document.querySelector('.signal canvas')?.width > 500)
   await page.getByRole('button', { name: 'Sign in with Discord' }).waitFor()
   await shot('hero')
-  const hero = page.locator('.signal canvas')
+  const hero = page.locator('.signal')
   const a = await hero.screenshot()
   await page.mouse.move(1190, 500)
   await page.waitForTimeout(350)
   assert.ok(!a.equals(await hero.screenshot()), 'Hood motion should change the scene')
+  for (const [id, right] of [
+    ['lp-commands', true],
+    ['lp-levels', false],
+    ['lp-build', true],
+  ]) {
+    await page.locator('#' + id).evaluate((el) => el.scrollIntoView())
+    await page.waitForFunction((expected) => {
+      const box = document.querySelector('.signal canvas').getBoundingClientRect()
+      return box.x + box.width / 2 > innerWidth / 2 === expected
+    }, right)
+  }
   await click('Pause motion')
   await page.evaluate(() => window.scrollTo(0, 0))
   await page.waitForTimeout(350)

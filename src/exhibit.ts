@@ -34,7 +34,7 @@ export function mount(canvas: HTMLCanvasElement, paused: boolean) {
   let stops: number[] = [],
     size = 0,
     phone = false,
-    previous = 0,
+    previous = 0.73,
     bank = 0
   function measure() {
     size = canvas.clientWidth
@@ -150,10 +150,10 @@ export function mount(canvas: HTMLCanvasElement, paused: boolean) {
     while (i < stops.length - 1 && scroll >= stops[i + 1]) i++
     const next = Math.min(i + 1, path.length - 1)
     const p = clamp((scroll - stops[i]) / (stops[i + 1] - stops[i] || 1))
-    const ease = p * p * (3 - 2 * p)
+    const ease = paused ? Number(p >= 0.5) : p * p * (3 - 2 * p)
     const at = (key: number) => mix(path[i][key], path[next][key], ease)
     const cross = Math.abs(path[i][0] - path[next][0]) > 0.3
-    const arc = Math.sin(p * Math.PI)
+    const arc = paused ? 0 : Math.sin(p * Math.PI)
     const x = at(0)
     const dx = x - previous
     previous = x
@@ -163,14 +163,18 @@ export function mount(canvas: HTMLCanvasElement, paused: boolean) {
     bank += follow * (Math.min(0.26, Math.max(-0.26, dx * 16)) - bank)
     const shrink = phone ? clamp(scroll / (stops[1] * 0.75)) : 0
     const exit = Math.max(0, scroll - stops.at(-1)!)
-    const left = phone ? mix(0.5, 0.88, shrink) : x
-    const top = phone ? mix(0.49, 0.107, shrink) : at(1) - (cross ? 0.14 : 0.04) * arc
-    const k = phone ? mix(1, 0.22, shrink) : at(2) - (cross ? 0.4 : 0.06) * arc
+    const left = phone ? mix(0.5, 0.5 + (x - 0.5) * 1.32, shrink) : x
+    const top = phone
+      ? mix(0.49, 0.08, shrink)
+      : at(1) - (cross ? Math.cos(p * Math.PI) * 0.16 : 0.04) * arc
+    const k = phone ? mix(1, 0.31, shrink) - 0.14 * arc * shrink : at(2) - (cross ? 0.4 : 0.06) * arc
     const bob = paused ? 0 : Math.sin(time * 1.85) * 11 * k
     const tx = innerWidth * left - size / 2 + (paused ? 0 : Math.sin(time * 1.19) * 8 * k)
     const ty = innerHeight * top - size / 2 + bob - exit
+    // Keep moving ink out of the way while crossing text on narrow screens.
+    canvas.style.opacity = String(1 - (phone ? 0.87 * shrink : cross ? 0.67 : 0) * arc ** 4)
     canvas.style.transform = 'translate3d(' + tx + 'px,' + ty + 'px,0) scale(' + k + ')'
-    paint(time, phone ? -0.44 : Math.tanh((0.5 - x) * 8), bank + Math.sin(time * 1.85 + 0.75) * 0.05)
+    paint(time, Math.tanh((0.5 - x) * 8), bank + Math.sin(time * 1.85 + 0.75) * 0.05)
   }
   function tick(now: number) {
     const dt = Math.min(0.064, (now - last) / 1000)
