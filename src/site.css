@@ -229,3 +229,16 @@
     padding-top: 16svh;
   }
 }
+.glitch-landing .chat-window img[src='/suggestions.png'] {
+  margin-top: -7.5%;
+}
+@media (pointer: coarse) and (prefers-reduced-motion: no-preference) {
+  html:has(.glitch-landing:not(.motion-off)):not(:has(.shade)) {
+    scroll-snap-type: y mandatory;
+  }
+  .glitch-landing main > section,
+  .glitch-landing .site-foot {
+    scroll-snap-align: start;
+    scroll-snap-stop: always;
+  }
+}

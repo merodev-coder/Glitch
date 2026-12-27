@@ -1,3 +1,4 @@
+import { useChapterScroll } from './useChapterScroll'
 import { useRef, useState, useEffect } from 'react'
 import { ChevronRight, ArrowUpRight, Lightbulb, Menu, MessageSquare, Play, X } from 'lucide-react'
 import { templates } from '../templates'
@@ -117,9 +118,11 @@ export default function Landing({ open, invite, login, signIn, signedOut }: Land
     els.forEach((el) => observer.observe(el))
     return () => observer.disconnect()
   }, [])
+  const stopScroll = useChapterScroll(off)
   const [menu, setMenu] = useState(false)
   const toggle = useRef<HTMLButtonElement>(null)
   function visit(id: string) {
+    stopScroll.current()
     setMenu(false)
     const target = document.getElementById(id)
     target?.focus({ preventScroll: true })
