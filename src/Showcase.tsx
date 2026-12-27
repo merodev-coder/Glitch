@@ -180,7 +180,7 @@ export function Footer({
       <div className="foot-grid grid">
         <div>
           <button className="lp-brand" onClick={() => visit('lp-top')}>
-            <img src="/avatar.png" alt="" />
+            <img src="/glitch-mono.png" alt="" />
             Glitch
           </button>
           <p>Break the limits. Build your own.</p>

@@ -69,7 +69,7 @@ export default function Activity({ data, more }: { data: Workspace; more?: () =>
           {!runs.length && <p>No Discord runs to show.</p>}
           {runs.map((r, i) => (
             <div className="row log" key={i}>
-              {r.ok ? <CheckCircle2 color="#95ebc0" /> : <CircleX color="#ffaaa1" />}
+              {r.ok ? <CheckCircle2 color="currentColor" /> : <CircleX color="currentColor" />}
               {data.flows.find((f) => f.id === r.id)?.name || 'Removed feature'}
               <div className="grow" />
               <small>

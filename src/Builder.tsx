@@ -94,7 +94,7 @@ export default function Builder({ initial, bot, existing, save, back }: Props) {
         >
           <ArrowLeft />
         </button>
-        <img width="32" src="/avatar.png" alt="Glitch" />
+        <img width="32" src="/glitch-mono.png" alt="Glitch" />
         <input
           className="flow-name"
           aria-label="Feature name"
