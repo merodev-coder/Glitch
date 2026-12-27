@@ -103,3 +103,20 @@ test('Render bot refuses an empty cloud response even on a fresh disk', async t 
     DISCORD_TOKEN: 'fake', DISCORD_GUILD_ID: '123456789012345678'
   }, async () => Response.json([])), /No cloud workspace/)
 })
+
+import worker from './worker.js'
+test('Worker routes session and sign-in before the HTML fallback', async t => {
+  const site = 'https://glitch.merodev1310.workers.dev'
+  const bindings = { ASSETS: { fetch: () => new Response('homepage') } }
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.equal(options.headers.get('x-glitch-site'), site)
+    if (url === backend + '/api/session') return Response.json({ configured: true })
+    assert.equal(url, backend + '/auth/discord')
+    return new Response(null, { status: 303, headers: { Location: 'https://example.supabase.co' } })
+  })
+  const call = path => worker.fetch(new Request(site + path), bindings)
+  assert.equal(await (await call('/')).text(), 'homepage')
+  assert.equal((await (await call('/api/session')).json()).configured, true)
+  assert.equal((await call('/auth/discord')).status, 303)
+  assert.equal((await call('/api/unknown')).status, 404)
+})
