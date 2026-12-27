@@ -21,7 +21,6 @@ try {
   await once(server.stdout, 'data')
   browser = await chromium.launch({
     channel: process.env.GLITCH_BROWSER || 'chrome',
-    args: ['--enable-unsafe-swiftshader'],
   })
   const page = await browser.newPage({ viewport: { width: 1366, height: 800 } })
   page.setDefaultTimeout(12000)
@@ -50,11 +49,22 @@ try {
   await page.waitForFunction(() => document.querySelector('.signal canvas')?.width > 500)
   await page.getByRole('button', { name: 'Sign in with Discord' }).waitFor()
   await shot('hero')
-  const hero = page.locator('.signal canvas')
+  const hero = page.locator('.signal')
   const a = await hero.screenshot()
   await page.mouse.move(1190, 500)
   await page.waitForTimeout(350)
-  assert.ok(!a.equals(await hero.screenshot()), 'Hand motion should change the scene')
+  assert.ok(!a.equals(await hero.screenshot()), 'Hood motion should change the scene')
+  for (const [id, right] of [
+    ['lp-commands', true],
+    ['lp-levels', false],
+    ['lp-build', true],
+  ]) {
+    await page.locator('#' + id).evaluate((el) => el.scrollIntoView())
+    await page.waitForFunction((expected) => {
+      const box = document.querySelector('.signal canvas').getBoundingClientRect()
+      return box.x + box.width / 2 > innerWidth / 2 === expected
+    }, right)
+  }
   await click('Pause motion')
   await page.evaluate(() => window.scrollTo(0, 0))
   await page.waitForTimeout(350)
@@ -82,7 +92,7 @@ try {
   await page.setViewportSize({ width: 1366, height: 800 })
   await page.evaluate(() => window.scrollTo(0, 0))
   console.log(
-    '3D movement, pause, navigation, search, command paging, theme preview and suggestion UI passed',
+    'Flight, pause, navigation, search, command paging, theme preview and suggestion UI passed',
   )
   await click('Open dashboard')
   await page.getByText('What will you build?').waitFor()

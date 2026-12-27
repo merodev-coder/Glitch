@@ -1,246 +1,217 @@
-import * as T from 'three'
-import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
-import { makeHand } from './hands'
-
-function mascot() {
-  const group = new T.Group()
-  const core = new T.Group()
-  group.add(core)
-  const shades = ['#c89fff', '#ffe2f0', '#ffac90', '#8448e6', '#e09af2', '#ffb2a4']
-  const paints = shades.map(
-    (color) =>
-      new T.MeshStandardMaterial({
-        color,
-        emissive: color,
-        emissiveIntensity: 0.48,
-        roughness: 0.23,
-        metalness: 0.3,
-      }),
-  )
-  const unit = 0.183
-  const block = new RoundedBoxGeometry(unit, unit, 0.42, 2, 0.012)
-  const cells = new T.InstancedMesh(
-    block,
-    new T.MeshStandardMaterial({ metalness: 0.25, roughness: 0.25 }),
-    400,
-  )
-  let k = 0
-  const widths = [2, 4, 5, 6, 7, 7, 8, 8, 8, 8, 7, 6, 5, 4, 3, 1]
-  const cut = [-1, -1, -1, -1, 1, 2, 3, 4, 5, 5, 4, 3, 2, 1, -1, -1]
-  const face = new T.MeshStandardMaterial({ color: 0x10071c, roughness: 0.85 })
-  for (const [r, w] of widths.entries()) {
-    const y = (7.5 - r) * unit
-    if (cut[r] >= 0) {
-      const band = new T.Mesh(new T.BoxGeometry((cut[r] * 2 + 1) * unit, unit + 0.003, 0.21), face)
-      band.position.set(0, y, 0.02)
-      core.add(band)
-    }
-    const extra = [0, 0, 0, 1, 0, 2, 0, 1, 0, 2, 0, 0, 2, 0, 0, 0][r]
-    for (let i = -w - extra; i <= w; i++) {
-      if (Math.abs(i) <= cut[r]) continue
-      const edge = Math.abs(i) >= w
-      const z = edge ? -0.1 : 0.035 + (Math.abs(i) === cut[r] + 1 ? -0.07 : 0)
-      cells.setMatrixAt(k, new T.Matrix4().makeTranslation(i * unit, y, z))
-      cells.setColorAt(
-        k++,
-        new T.Color(
-          shades[(i > 3 ? 2 : i < -3 ? 0 : 1) + (r > 10 || Math.abs(i) === cut[r] + 1 ? 3 : 0)],
-        ),
-      )
+// Horizontal sections of the hood, from crown to chin. Units are design pixels.
+const shell = [
+  44, 78, 106, 130, 152, 169, 185, 199, 210, 218, 224, 228, 232, 235, 235, 232, 226, 208, 177, 145, 112,
+  80, 44,
+]
+const visor = [34, 60, 83, 105, 123, 137, 147, 155, 160, 160, 158, 139, 108, 74, 37]
+const mix = (a: number, b: number, t: number) => a + (b - a) * t
+const clamp = (x: number) => Math.max(0, Math.min(1, x))
+function contour(widths: number[], step: number) {
+  const path = new Path2D()
+  for (const side of [1, -1]) {
+    for (let j = 0; j < widths.length; j++) {
+      const i = side === 1 ? j : widths.length - j - 1
+      const x = widths[i] * side
+      path.lineTo(x, (i + (side === 1 ? 0 : 1)) * step)
+      path.lineTo(x, (i + (side === 1 ? 1 : 0)) * step)
     }
   }
-  cells.count = k
-  core.add(cells)
-  const eyes = new T.Group()
-  core.add(eyes)
-  eyes.position.set(0, -0.22, 0.19)
-  for (const side of [-1, 1]) {
-    const eye = new T.Mesh(
-      new RoundedBoxGeometry(0.33, 0.355, 0.13, 3, 0.035),
-      new T.MeshBasicMaterial({ color: 0xffe5ab }),
-    )
-    eye.position.x = side * 0.375
-    eyes.add(eye)
-  }
-  const chips = [
-    [-10, 4],
-    [-11, 1],
-    [-9, -3],
-    [-8, -5],
-    [-8, 6],
-  ].map(([x, y], i) => {
-    const chip = new T.Mesh(block, paints[i])
-    chip.position.set(x * unit, y * unit, 0.05)
-    group.add(chip)
-    return chip
-  })
-  return {
-    group,
-    move(t: number, x: number, y: number) {
-      group.rotation.set(
-        0.06 * Math.sin(0.91 * t) - y * 0.13,
-        0.19 * Math.sin(t * 0.81) + x * 0.27,
-        0.035 * Math.sin(t * 1.4),
-      )
-      group.position.set(x * 0.09, 0.12 * Math.sin(1.72 * t) + y * 0.08, 0)
-      eyes.scale.y = 1 - 0.95 * Math.pow(Math.max(0, Math.cos(t * 1.41 + 2)), 190)
-      chips.forEach((c, i) => {
-        c.position.z = 0.21 * Math.sin(t * 1.6 + i)
-        c.rotation.y = t * 0.8 + i
-        c.scale.setScalar(0.79 + 0.18 * Math.sin(t * 2 + i))
-      })
-    },
-  }
+  path.closePath()
+  return path
 }
-const fragmentShader = `
-uniform sampler2D picture;
-uniform float time;
-uniform vec2 size;
-uniform vec2 center;
-uniform vec2 eyes;
-varying vec2 v;
-float noise(float n){return fract(sin(n*17.11)*1743.43);}
-void main(){
- vec2 p=v;
- float tick=floor(time*14.);
- float strip=floor(p.y*114.);
- float burst=step(.81,noise(floor(time*2.6)));
- float offset=(noise(strip+tick)-.5)*step(.92,noise(13.*strip+tick))*(.008+.053*burst);
- p.x+=offset;
- vec2 d=vec2(.0007+abs(offset)*.39,0.);
- vec4 c=texture2D(picture,p);
- c.r=texture2D(picture,p+d).r;
- c.b=texture2D(picture,p-d).b;
- float alpha=max(c.a,max(c.r,c.b));
- float hand=smoothstep(.126,.145,abs(p.x-.5));
- vec2 cell=fract(p*size/clamp(size.x/233.,3.,8.))-.5;
- float l=dot(c.rgb,vec3(.27,.59,.14));
- float dotMask=1.-smoothstep(.32,.5,length(cell)-l*.09);
- c.rgb=pow(max(c.rgb,vec3(0.)),vec3(.46))*mix(1.,.29+.71*dotMask,hand);
- vec2 pt=(p-.5)*vec2(16.,5.5)-center;
- float glow=exp(-1.25*abs(length(pt)-1.15))*(1.-smoothstep(1.2,3.,length(pt)));
- vec3 halo=glow*mix(vec3(.27,.08,.56),vec3(.75,.22,.13),smoothstep(-1.,1.,pt.x));
- float eye=length(vec2(abs(pt.x-eyes.x)-.375,pt.y-eyes.y));
- halo+=vec3(1.,.26,.1)*exp(-eye*5.)*.65;
- c.rgb+=halo*(1.-.79*alpha);
- alpha=max(alpha,max(halo.r,halo.b));
- float lines=step(.945,noise(strip*7.+tick))*(1.-hand)*burst;
- c.rgb+=vec3(.32,.26,.36)*lines*c.a;
- gl_FragColor=vec4(c.rgb,alpha);
-}`
 export function mount(canvas: HTMLCanvasElement, paused: boolean) {
-  const renderer = new T.WebGLRenderer({
-    canvas,
-    alpha: true,
-    antialias: false,
-    powerPreference: 'low-power',
-  })
-  const world = new T.Scene(),
-    camera = new T.OrthographicCamera(-8, 8, 2.75, -2.75, 0.1, 50)
-  camera.position.z = 12
-  const left = makeHand(true),
-    right = makeHand(false),
-    hood = mascot()
-  world.add(left.root, right.root, hood.group, new T.HemisphereLight(0xfff0fc, 0x604699, 1.16))
-  const key = new T.DirectionalLight(0xffeee7, 2.1)
-  key.position.set(0, 5, 3)
-  const rim = new T.DirectionalLight(0x968aff, 3.5)
-  rim.position.set(-2, 2, -2)
-  const violet = new T.PointLight(0xc69aff, 11, 7),
-    peach = new T.PointLight(0xffb18a, 10, 7)
-  world.add(key, rim, violet, peach)
-  const target = new T.WebGLRenderTarget(1, 1, { samples: 2 })
-
-  const eyeAnchor = new T.Vector3()
-  const uniforms = {
-    center: { value: new T.Vector2() },
-    eyes: { value: new T.Vector2() },
-    time: { value: 0 },
-    size: { value: new T.Vector2() },
-    picture: { value: target.texture },
-  }
-  const plane = new T.Mesh(
-    new T.PlaneGeometry(2, 2),
-    new T.ShaderMaterial({
-      uniforms,
-      fragmentShader,
-      vertexShader: `varying vec2 v; void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}`,
-    }),
-  )
-  const mouse = new T.Vector2(),
-    look = new T.Vector2()
+  const ctx = canvas.getContext('2d')!
+  const hood = contour(shell, 20),
+    face = contour(visor, 20)
+  const sections = Array.from(document.querySelectorAll<HTMLElement>('.glitch-landing main>section'))
   let frame = 0,
     last = 0,
     time = 0,
-    visible = true
-  function draw() {
-    left.move(time, look.x, look.y)
-    right.move(time, look.x, look.y)
-    hood.move(time, look.x, look.y)
-    violet.position.set(-1.65, hood.group.position.y, 0.96)
-    peach.position.set(1.7, hood.group.position.y, 0.86)
-    uniforms.time.value = time
-    const pos = hood.group.position
-    uniforms.center.value.set(pos.x, pos.y)
-    eyeAnchor.set(0, -0.22, 0.19).applyQuaternion(hood.group.quaternion)
-    uniforms.eyes.value.set(eyeAnchor.x, eyeAnchor.y)
-    renderer.setRenderTarget(target)
-    renderer.render(world, camera)
-    renderer.setRenderTarget(null)
-    renderer.render(plane, camera)
+    gaze = 0,
+    aim = 0,
+    pitch = 0,
+    targetY = 0
+  let stops: number[] = [],
+    size = 0,
+    phone = false,
+    previous = 0.73,
+    bank = 0
+  function measure() {
+    size = canvas.clientWidth
+    phone = innerWidth <= 800
+    canvas.width = canvas.height = Math.min(1080, Math.ceil(size * Math.min(devicePixelRatio, 1.8)))
+    stops = sections.map((s) => s.getBoundingClientRect().top + scrollY)
+    if (paused) draw(0)
   }
-  function loop(now: number) {
-    if (!visible || paused || document.hidden) return
-    frame = requestAnimationFrame(loop)
-    if (now - last < 30) return
-    time += Math.min(0.06, (now - last) / 1000)
+  function pointer(e: PointerEvent) {
+    aim = (e.clientX / innerWidth) * 2 - 1
+    targetY = (e.clientY / innerHeight) * 2 - 1
+  }
+  function paint(t: number, turn: number, tilt: number) {
+    const c = ctx
+    const scale = canvas.width / 700
+    c.resetTransform()
+    c.clearRect(0, 0, canvas.width, canvas.height)
+    c.setTransform(scale, 0, 0, scale, canvas.width / 2, canvas.height / 2)
+    c.rotate(tilt)
+    const glitch = t % 5.8 > 5.61
+    const yaw = turn * 32 + gaze * 14
+    const nod = Math.sin(t * 1.9) * 6 + pitch * 14
+    const ink = '#0b0c0b'
+    // Loose blocks drift away from the back of the hood.
+    for (let i = 0; i < 13; i++) {
+      const u = (t * 0.28 + i * 0.381) % 1
+      const y = ((i * 97) % 337) - 166 + Math.sin(t * 2 + i) * 11
+      const x = -Math.sign(turn || -1) * (191 + 131 * u - y * y * 0.0017)
+      c.globalAlpha = 1 - u * u
+      c.fillStyle = i % 3 === 0 ? ink : i % 3 === 1 ? '#a4a5a1' : '#fff'
+      c.fillRect(x, y, (i % 4 === 0 ? 42 : 20) * (1 - u * 0.5), 18 * (1 - u * 0.4))
+    }
+    c.globalAlpha = 1
+    function layer(path: Path2D, x: number, y: number, s: number, fill: string | CanvasGradient) {
+      c.save()
+      c.translate(x, y)
+      c.scale(s, s)
+      c.fillStyle = fill
+      c.fill(path)
+      c.restore()
+    }
+    const light = c.createLinearGradient(-148, -201, 137, 171)
+    light.addColorStop(0, '#fff')
+    light.addColorStop(0.36, '#f5f5f1')
+    light.addColorStop(0.69, '#cccdca')
+    light.addColorStop(1, '#888b87')
+    layer(hood, -yaw * 0.8, -202, 0.99, '#929590')
+    layer(hood, -yaw * 0.56, -219, 1, '#dadcd7')
+    layer(hood, 0, -233, 1, light)
+    c.save()
+    c.clip(hoodTranslated)
+    // Tapered horizontal ink bands model the light across each plane.
+    for (let i = 0; i < shell.length * 3; i++) {
+      const y = (i * 20) / 3 - 232
+      const edge = shell[Math.floor(i / 3)]
+      const start = -edge + Math.max(0, 105 - y * 0.54 + Math.sin(i * 0.085 + t) * 18 + gaze * 20)
+      c.fillStyle = ink
+      c.fillRect(start, y, edge - start, 1.45 + y * 0.002)
+      c.fillRect(edge - 34 - y * 0.08, y, 70, 1.8)
+      if (glitch && (i % 13 === 2 || i % 19 === 0)) c.fillRect(-edge, y, edge * 2, 4)
+    }
+    c.restore()
+    const x = yaw,
+      y = -127 + nod
+    layer(face, x * 0.81, y - 34, 1.17, '#878986')
+    layer(face, x * 0.93, y - 21, 1.13, '#fff')
+    layer(face, x, y - 7, 1.055, '#d7d9d5')
+    layer(face, x, y, 1, ink)
+    c.save()
+    c.translate(x, y)
+    c.clip(face)
+    c.fillStyle = '#ffffff16'
+    for (let i = 0; i < 300; i += 6.667) c.fillRect(-160, i, 320, 1)
+    const blink = 1 - 0.93 * Math.pow(Math.max(0, Math.cos(1.63 * t - 2.6)), 100)
+    for (const side of [-1, 1]) {
+      const h = 59 * blink
+      c.fillStyle = '#fff'
+      c.fillRect(side * 62 - 26 + yaw * 0.33 + gaze * 11, 166 + nod * 0.6 - h / 2, 52, h)
+    }
+    c.restore()
+    if (glitch) {
+      for (let i = 0; i < 4; i++) {
+        const y = 90 + Math.floor((Math.floor(t * 19) * 61 + i * 117) % 490)
+        c.resetTransform()
+        c.drawImage(
+          canvas,
+          40 * scale,
+          y * scale,
+          610 * scale,
+          11 * scale,
+          (40 + (i % 2 ? 30 : -25)) * scale,
+          y * scale,
+          610 * scale,
+          11 * scale,
+        )
+      }
+    }
+  }
+  const hoodTranslated = new Path2D()
+  hoodTranslated.addPath(hood, new DOMMatrix().translate(0, -233))
+  // Each waypoint gives the character a horizontal position, altitude and scale.
+  const path = [
+    [0.73, 0.52, 1],
+    [0.77, 0.44, 0.82],
+    [0.773, 0.59, 0.72],
+    [0.25, 0.51, 0.83],
+    [0.75, 0.48, 0.78],
+    [0.25, 0.52, 0.62],
+  ]
+  function draw(dt: number) {
+    const scroll = scrollY
+    let i = 0
+    while (i < stops.length - 1 && scroll >= stops[i + 1]) i++
+    const next = Math.min(i + 1, path.length - 1)
+    const p = clamp((scroll - stops[i]) / (stops[i + 1] - stops[i] || 1))
+    const ease = paused ? Number(p >= 0.5) : p * p * (3 - 2 * p)
+    const at = (key: number) => mix(path[i][key], path[next][key], ease)
+    const cross = Math.abs(path[i][0] - path[next][0]) > 0.3
+    const arc = paused ? 0 : Math.sin(p * Math.PI)
+    const x = at(0)
+    const dx = x - previous
+    previous = x
+    const follow = 1 - Math.exp(-dt * 7)
+    gaze += follow * (aim - gaze)
+    pitch += follow * (targetY - pitch)
+    bank += follow * (Math.min(0.26, Math.max(-0.26, dx * 16)) - bank)
+    const shrink = phone ? clamp(scroll / (stops[1] * 0.75)) : 0
+    const exit = Math.max(0, scroll - stops.at(-1)!)
+    const left = phone ? mix(0.5, 0.5 + (x - 0.5) * 1.32, shrink) : x
+    const top = phone
+      ? mix(0.49, 0.08, shrink)
+      : at(1) - (cross ? Math.cos(p * Math.PI) * 0.16 : 0.04) * arc
+    const k = phone ? mix(1, 0.31, shrink) - 0.14 * arc * shrink : at(2) - (cross ? 0.4 : 0.06) * arc
+    const bob = paused ? 0 : Math.sin(time * 1.85) * 11 * k
+    const tx = innerWidth * left - size / 2 + (paused ? 0 : Math.sin(time * 1.19) * 8 * k)
+    const ty = innerHeight * top - size / 2 + bob - exit
+    // Keep moving ink out of the way while crossing text on narrow screens.
+    canvas.style.opacity = String(1 - (phone ? 0.87 * shrink : cross ? 0.67 : 0) * arc ** 4)
+    canvas.style.transform = 'translate3d(' + tx + 'px,' + ty + 'px,0) scale(' + k + ')'
+    paint(time, Math.tanh((0.5 - x) * 8), bank + Math.sin(time * 1.85 + 0.75) * 0.05)
+  }
+  function tick(now: number) {
+    const dt = Math.min(0.064, (now - last) / 1000)
     last = now
-    look.lerp(mouse, 0.075)
-    draw()
+    time += dt
+    draw(dt)
+    frame = requestAnimationFrame(tick)
   }
-  function play() {
+  function scroll() {
+    if (paused) draw(0)
+  }
+  function pause(value: boolean) {
+    paused = value
     cancelAnimationFrame(frame)
-    frame = requestAnimationFrame(loop)
+    if (paused) {
+      time = bank = gaze = pitch = 0
+      draw(0)
+    } else {
+      last = performance.now()
+      frame = requestAnimationFrame(tick)
+    }
   }
-  const resize = new ResizeObserver(() => {
-    const w = Math.max(1, Math.min(Math.round(canvas.clientWidth * devicePixelRatio), 1920)),
-      h = Math.round((w * 5.5) / 16)
-    uniforms.size.value.set(w, h)
-    renderer.setSize(w, h, false)
-    target.setSize(w, h)
-    draw()
-  })
-  const observer = new IntersectionObserver(([e]) => {
-    visible = e.isIntersecting
-    play()
-  })
-  const aim = (e: PointerEvent) =>
-    mouse.set((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2)
-  resize.observe(canvas)
-  observer.observe(canvas)
-  window.addEventListener('pointermove', aim)
-  document.addEventListener('visibilitychange', play)
+  const observer = new ResizeObserver(measure)
+  sections.forEach((s) => observer.observe(s))
+  addEventListener('resize', measure)
+  addEventListener('pointermove', pointer)
+  addEventListener('scroll', scroll)
+  measure()
+  pause(paused)
   return {
-    pause(value: boolean) {
-      paused = value
-      play()
-    },
+    pause,
     dispose() {
       cancelAnimationFrame(frame)
       observer.disconnect()
-      resize.disconnect()
-      window.removeEventListener('pointermove', aim)
-      document.removeEventListener('visibilitychange', play)
-      for (const obj of [world, plane])
-        obj.traverse((o) => {
-          if (o instanceof T.Mesh) {
-            o.geometry.dispose()
-            o.material.dispose()
-            if (o instanceof T.InstancedMesh) o.dispose()
-          }
-        })
-      target.dispose()
-      renderer.dispose()
+      removeEventListener('resize', measure)
+      removeEventListener('pointermove', pointer)
+      removeEventListener('scroll', scroll)
     },
   }
 }

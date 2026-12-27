@@ -1,12 +1,12 @@
 import { useRef, useState, useEffect } from 'react'
-import { ArrowDown, ArrowUpRight, Lightbulb, Menu, MessageSquare, Play, X } from 'lucide-react'
+import { ChevronRight, ArrowUpRight, Lightbulb, Menu, MessageSquare, Play, X } from 'lucide-react'
 import { templates } from '../templates'
 import { run, type Effect } from '../flow'
 import './landing.css'
 import { Signal, Explorer, LevelDemo } from './Signal'
 import { Footer, Questions, Showcase } from './Showcase'
 import './site.css'
-import './hero-motion.css'
+import { Title, Mark } from './Pixel'
 
 type LandingProps = {
   open: (
@@ -146,8 +146,7 @@ export default function Landing({ open, invite, login, signIn, signedOut }: Land
         }}
       >
         <div className="lp-brand">
-          <img src="/avatar.png" alt="" />
-          Glitch
+          <Mark />
         </div>
         <button
           className="lp-toggle lp-glass"
@@ -160,7 +159,7 @@ export default function Landing({ open, invite, login, signIn, signedOut }: Land
           {menu ? <X /> : <Menu />}
         </button>
         <nav id="lp-nav" className="lp-nav lp-glass" data-open={menu} aria-label="Site">
-          <button onClick={() => visit('lp-demos')}>Overview</button>
+          <button onClick={() => visit('lp-demos')}>Features</button>
           <button onClick={() => visit('lp-commands')}>Commands</button>
           <button onClick={() => visit('lp-levels')}>Rewards</button>
           <button onClick={() => visit('lp-build')}>Workflows</button>
@@ -175,41 +174,27 @@ export default function Landing({ open, invite, login, signIn, signedOut }: Land
       </header>
       <main>
         <section className="lp-hero">
-          <div className="atmosphere" aria-hidden="true">
-            {Array.from({ length: 48 }, (_, i) => (
-              <i
-                key={i}
-                style={{
-                  left: ((i * 41.7) % 100) + '%',
-                  top: ((i * 23.47) % 100) + '%',
-                  animationDelay: -i * 0.37 + 's',
-                }}
-              />
-            ))}
+          <div className="raster top" aria-hidden="true" />
+          <div className="raster bottom" aria-hidden="true" />
+          <Title />
+          <div className="intro">
+            <p>Your all-in-one Discord bot for moderation, custom commands and community rewards.</p>
+            <div className="actions">
+              {invite ? (
+                <a className="lp-cta" href={invite} target="_blank" rel="noreferrer">
+                  Add to Discord <ArrowUpRight />
+                </a>
+              ) : (
+                <button className="lp-cta" onClick={() => open('home')}>
+                  {signedOut ? 'Get started' : 'Open dashboard'} <ArrowUpRight />
+                </button>
+              )}
+              <button className="down" onClick={() => visit('lp-demos')}>
+                See how it works <ChevronRight size={17} />
+              </button>
+            </div>
           </div>
-          <h1>
-            <span className="lp-line" data-text="Break the limits.">
-              Break the limits.
-            </span>
-            <br />
-            <span className="lp-line" data-text="Build your own.">
-              Build your own.
-            </span>
-          </h1>
-          <p>Your Discord bot. Your rules, roles and rewards.</p>
-          {invite ? (
-            <a className="lp-cta" href={invite} target="_blank" rel="noreferrer">
-              Add to Discord <ArrowUpRight />
-            </a>
-          ) : (
-            <button className="lp-cta" onClick={() => open('home')}>
-              {signedOut ? 'Get started' : 'Open dashboard'} <ArrowUpRight />
-            </button>
-          )}
           <Signal paused={off} />
-          <button className="down" onClick={() => visit('lp-demos')} aria-label="Explore Glitch">
-            <ArrowDown size={18} />
-          </button>
         </section>
         <Showcase
           choose={(id) =>
@@ -221,7 +206,6 @@ export default function Landing({ open, invite, login, signIn, signedOut }: Land
         />
         <Explorer />
         <section id="lp-levels" className="lp-section grid" tabIndex={-1}>
-          <LevelDemo />
           <div>
             <span className="eyebrow">03 / Levels & themes</span>
             <h2>Reward your regulars.</h2>
@@ -233,6 +217,7 @@ export default function Landing({ open, invite, login, signIn, signedOut }: Land
               Explore rewards <ArrowUpRight />
             </button>
           </div>
+          <LevelDemo />
         </section>
         <section id="lp-build" className="lp-section grid" tabIndex={-1}>
           <div>
