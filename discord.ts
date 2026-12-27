@@ -1,4 +1,5 @@
 import { usageGuard } from './usage.ts'
+import { createHash } from 'node:crypto'
 import { native, dispatch, switches } from './native.ts'
 import { layout } from './command-layout.ts'
 import { economy } from './progression/index.ts'
@@ -72,6 +73,17 @@ function validatedIds(ids: unknown) {
   return new Set<string>(ids)
 }
 
+// The initial workstation registered 74 commands before Redis was enabled.
+// Pin their complete ID set so a fresh host cannot adopt a lookalike by name.
+export function originalCommands(ids: string[]) {
+  return (
+    ids.length === 74 &&
+    createHash('sha256')
+      .update([...ids].sort().join(','))
+      .digest('hex') === '747ea2a76121ae999eb9a6746e2efca3483096bf074b30687f94c79b5d196f94'
+  )
+}
+
 export async function cloudRegistry(
   db: Pick<RedisClientType, 'get' | 'set'>,
   application: string,
@@ -93,7 +105,7 @@ export async function cloudRegistry(
     await db.set(key, next)
     saved = next
   }
-  return { managed, persist }
+  return { managed, persist, canRestore: saved == null && !seed?.trim() }
 }
 
 export function commandRegistry(application: string, guild: string) {
@@ -126,8 +138,18 @@ export async function syncCommands(
   managed: Set<string>,
   persist: () => void,
   builtins: ApplicationCommandData[] = [],
+  canRestore = false,
 ) {
   const existing = await guild.commands.fetch()
+  if (canRestore && !managed.size && originalCommands([...existing.keys()])) {
+    const original = layout(builtins).specs
+    if (
+      original.length === existing.size &&
+      original.every((spec) => existing.some((cmd) => cmd.type === spec.type && cmd.name === spec.name))
+    ) {
+      for (const id of existing.keys()) managed.add(id)
+    }
+  }
   const desired = new Map<string, ApplicationCommandData>()
   for (const flow of flows) {
     if (!flow.enabled) continue
@@ -306,7 +328,7 @@ export function startDiscord(
   })
   let error: string | undefined
   let routes = layout(native)
-  let registry: ReturnType<typeof commandRegistry> | undefined
+  let registry: (ReturnType<typeof commandRegistry> & { canRestore?: boolean }) | undefined
   const getGuild = () => (client.isReady() ? client.guilds.cache.get(guildId) : undefined)
 
   function status() {
@@ -339,8 +361,11 @@ export function startDiscord(
     }
   }
 
-  const render = !!(process.env.RENDER_EXTERNAL_URL || process.env.RENDER_EXTERNAL_HOSTNAME ||
-    process.env.RENDER === 'true')
+  const render = !!(
+    process.env.RENDER_EXTERNAL_URL ||
+    process.env.RENDER_EXTERNAL_HOSTNAME ||
+    process.env.RENDER === 'true'
+  )
   async function update() {
     const guild = getGuild()
     if (!client.isReady()) return
@@ -355,7 +380,15 @@ export function startDiscord(
       } else {
         registry ??= commandRegistry(client.user.id, guildId)
       }
-      routes = await syncCommands(guild, getFlows(), registry.managed, registry.persist, native)
+      routes = await syncCommands(
+        guild,
+        getFlows(),
+        registry.managed,
+        registry.persist,
+        native,
+        registry.canRestore,
+      )
+      registry.canRestore = false
       error = undefined
     } catch (reason) {
       error =
@@ -466,10 +499,7 @@ export function startDiscord(
         .reply({ content: 'This command is disabled.', flags: MessageFlags.Ephemeral })
         .catch(() => {})
   })
-  async function memberEvent(
-    member: GuildMember | PartialGuildMember,
-    type: 'join' | 'leave' | 'boost',
-  ) {
+  async function memberEvent(member: GuildMember | PartialGuildMember, type: 'join' | 'leave' | 'boost') {
     if (member.guild.id !== guildId) return
     for (const flow of getFlows()) {
       if (flow.enabled && flow.nodes.some((n) => n.type === type)) {
@@ -484,9 +514,10 @@ export function startDiscord(
     if (!before.partial && !before.premiumSinceTimestamp && after.premiumSinceTimestamp)
       return memberEvent(after, 'boost')
   })
-  if (render) db?.on('ready', () => {
-    if (client.isReady()) void sync()
-  })
+  if (render)
+    db?.on('ready', () => {
+      if (client.isReady()) void sync()
+    })
   client.on(Events.ClientReady, sync)
   function syncGuild(guild: Guild) {
     if (guild.id === guildId) void sync()
@@ -506,8 +537,7 @@ export function startDiscord(
     void client.login(token).catch(() => {
       error = 'Discord login failed. Check the token and Server Members Intent, then restart.'
     })
-  } else if (token || guildId)
-    error = 'Set both DISCORD_TOKEN and a valid DISCORD_GUILD_ID, then restart.'
+  } else if (token || guildId) error = 'Set both DISCORD_TOKEN and a valid DISCORD_GUILD_ID, then restart.'
   return {
     status,
     sync,

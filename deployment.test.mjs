@@ -137,3 +137,10 @@ test('Cloudflare rejects unexpected methods, origins and oversized requests befo
   assert.equal(await check('/auth/discord/callback?' + 'x'.repeat(4097), 'GET'), 414)
   assert.equal(send.mock.callCount(), 0)
 })
+
+test('command recovery is restricted to an unseeded first start', async () => {
+  const db = {get: async () => null, set: async () => {}}
+  assert.equal((await cloudRegistry(db, 'app', 'guild', '')).canRestore, true)
+  assert.equal((await cloudRegistry(db, 'app', 'guild', '[]')).canRestore, false)
+  assert.equal((await cloudRegistry({...db, get: async () => '[]'}, 'app', 'guild', '')).canRestore, false)
+})
