@@ -31,9 +31,9 @@ export function Signal({ paused }: { paused: boolean }) {
     <div
       className="signal"
       role="img"
-      aria-label="An articulated mechanical hand and a human hand reaching for Glitch’s pixel hood"
+      aria-label="Glitch, a floating pixel hood with two blinking eyes"
     >
-      {fallback ? <div className="fallback" /> : <canvas ref={ref} />}
+      {fallback ? <div className="fallback">▪ ▪</div> : <canvas ref={ref} />}
     </div>
   )
 }
