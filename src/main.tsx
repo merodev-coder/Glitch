@@ -30,6 +30,7 @@ function App() {
   const [setup, show] = useState(false)
   const [error, report] = useState('')
   const [user, session] = useState<Session>({ owner: false, authenticated: false, configured: false })
+  const [offline, setOffline] = useState(false)
   const [pending, setPending] = useState(true)
   const [info, explain] = useState(['#auth-error', '#discord-setup'].includes(location.hash))
   async function refresh() {
@@ -63,7 +64,10 @@ function App() {
       session(me)
     }
     init()
-      .catch(() => report('Glitch could not reach the server. Wait a moment and reload.'))
+      .catch(() => {
+        setOffline(true)
+        report('Glitch could not reach the server. Wait a moment and reload.')
+      })
       .finally(() => setPending(false))
   }, [])
   function closeInfo() {
@@ -164,31 +168,41 @@ function App() {
             <Mark /> Discord sign-in
           </div>
           <h2>
-            {location.hash === '#discord-setup'
-              ? 'Discord sign-in is not enabled'
-              : user.configured
-                ? 'Sign-in did not finish'
-                : 'Connect Discord sign-in'}
+            {offline
+              ? 'Sign-in is temporarily unavailable'
+              : location.hash === '#discord-setup'
+                ? 'Discord sign-in is not enabled'
+                : user.configured
+                  ? 'Sign-in did not finish'
+                  : 'Connect Discord sign-in'}
           </h2>
           <p>
-            {user.configured
-              ? location.hash === '#discord-setup'
-                ? 'The server owner needs to enable Discord in Supabase Authentication.'
-                : 'Check that you belong to this Discord server and try again.'
-              : 'This instance needs Supabase Auth with the Discord provider. The owner can find the required settings in the setup guide.'}
+            {offline
+              ? 'Glitch could not load your session. Wait a moment and reload the page.'
+              : user.configured
+                ? location.hash === '#discord-setup'
+                  ? 'The server owner needs to enable Discord in Supabase Authentication.'
+                  : 'Check that you belong to this Discord server and try again.'
+                : 'This instance needs Supabase Auth with the Discord provider. The owner can find the required settings in the setup guide.'}
           </p>
           <div className="row wrap">
             <button className="btn" autoFocus onClick={closeInfo}>
               Close
             </button>
-            <a
-              className="btn"
-              target="_blank"
-              rel="noreferrer"
-              href="https://github.com/merodev-coder/Glitch#discord-sign-in-and-online-storage"
-            >
-              Setup guide ↗
-            </a>
+            {offline ? (
+              <button className="btn primary" onClick={() => location.reload()}>
+                Reload
+              </button>
+            ) : (
+              <a
+                className="btn"
+                target="_blank"
+                rel="noreferrer"
+                href="https://github.com/merodev-coder/Glitch#discord-sign-in-and-online-storage"
+              >
+                Setup guide ↗
+              </a>
+            )}
             {user.owner && (
               <button
                 className="btn primary"
