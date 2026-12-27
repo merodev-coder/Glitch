@@ -43,14 +43,16 @@ export function Showcase({ choose }: { choose: (id: string) => void }) {
         </div>
       </div>
       <figure>
-        <img
-          key={demo.id}
-          loading="lazy"
-          src={'/' + demo.id + '.png'}
-          width={1672}
-          height={941}
-          alt={demo.title + ' · Discord illustration'}
-        />
+        <div className="chat-window">
+          <img
+            key={demo.id}
+            loading="lazy"
+            src={'/' + demo.id + '.png'}
+            width={1672}
+            height={941}
+            alt={demo.title + ' · Discord illustration'}
+          />
+        </div>
         <figcaption>
           <span>
             <small>Illustrative preview</small>

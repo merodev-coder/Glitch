@@ -31,11 +31,25 @@
     color: white;
     border-color: black;
   }
+  & main > .showcase {
+    row-gap: 18px;
+    padding-block: max(32px, 6svh);
+  }
+  & .showcase > * {
+    width: min(100%, max(530px, 87svh));
+  }
+  & .chat-window {
+    overflow: hidden;
+    border-radius: clamp(12px, 1.6vw, 28px);
+    background: #171524;
+    box-shadow: 0 14px 32px #19142b18;
+    aspect-ratio: 1.9;
+  }
   & figure img {
     display: block;
-    width: 100%;
+    width: 114%;
     height: auto;
-    filter: grayscale(1);
+    margin: -5.5% -7%;
   }
   & figcaption {
     display: flex;
@@ -208,5 +222,10 @@
 @media (max-width: 800px) {
   .glitch-landing main > .catalog :is(.rows, .spec) {
     grid-column: 1/-1;
+  }
+}
+@media (max-width: 800px) {
+  .glitch-landing main > .showcase {
+    padding-top: 16svh;
   }
 }
