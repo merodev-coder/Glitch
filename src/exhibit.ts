@@ -34,7 +34,11 @@ export function mount(canvas: HTMLCanvasElement, paused: boolean) {
   let stops: number[] = [],
     size = 0,
     phone = false,
-    previous = 0.73,
+    route = scrollY,
+    speed = 0,
+    turn = -0.95,
+    wake = -0.95,
+    phase = 0,
     bank = 0
   function measure() {
     size = canvas.clientWidth
@@ -47,23 +51,26 @@ export function mount(canvas: HTMLCanvasElement, paused: boolean) {
     aim = (e.clientX / innerWidth) * 2 - 1
     targetY = (e.clientY / innerHeight) * 2 - 1
   }
-  function paint(t: number, turn: number, tilt: number) {
+  function paint(t: number, turn: number, tilt: number, effort: number) {
     const c = ctx
     const scale = canvas.width / 700
     c.resetTransform()
     c.clearRect(0, 0, canvas.width, canvas.height)
     c.setTransform(scale, 0, 0, scale, canvas.width / 2, canvas.height / 2)
     c.rotate(tilt)
+    const pulse = Math.sin(phase)
+    c.scale(1 + effort * pulse * 0.028, 1 - effort * pulse * 0.028)
     const glitch = t % 5.8 > 5.61
-    const yaw = turn * 32 + gaze * 14
-    const nod = Math.sin(t * 1.9) * 6 + pitch * 14
+    const yaw = turn * 32 + gaze * 14 + effort * pulse * 7
+    const nod = Math.sin(t * 1.9) * 6 + pitch * 14 + effort * Math.cos(phase) * 12
     const ink = '#0b0c0b'
     // Loose blocks drift away from the back of the hood.
     for (let i = 0; i < 13; i++) {
       const u = (t * 0.28 + i * 0.381) % 1
-      const y = ((i * 97) % 337) - 166 + Math.sin(t * 2 + i) * 11
-      const x = -Math.sign(turn || -1) * (191 + 131 * u - y * y * 0.0017)
-      c.globalAlpha = 1 - u * u
+      const y =
+        ((i * 97) % 337) - 166 + Math.sin(t * 2 + i) * 11 + effort * Math.sin(phase - 4 * u) * 42 * u
+      const x = -Math.tanh(wake * 3) * (191 + 131 * u - y * y * 0.0017)
+      c.globalAlpha = (1 - u * u) * Math.min(1, Math.abs(wake) * 2)
       c.fillStyle = i % 3 === 0 ? ink : i % 3 === 1 ? '#a4a5a1' : '#fff'
       c.fillRect(x, y, (i % 4 === 0 ? 42 : 20) * (1 - u * 0.5), 18 * (1 - u * 0.4))
     }
@@ -145,36 +152,52 @@ export function mount(canvas: HTMLCanvasElement, paused: boolean) {
     [0.25, 0.52, 0.62],
   ]
   function draw(dt: number) {
-    const scroll = scrollY
+    // Filter wheel steps and touch deltas in seconds so different refresh rates
+    // produce the same swim. The face leads, and the trailing pixels follow.
+    const delta = scrollY - route
+    if (paused || Math.abs(delta) > innerHeight * 1.6) route = scrollY
+    else route += delta * (1 - Math.exp(-dt * 15))
+    const scroll = route
+    const velocity = ((scrollY - scroll) * 15) / innerHeight
+    speed += (velocity - speed) * (1 - Math.exp(-dt * 10))
+    const effort = paused ? 0 : Math.tanh(Math.abs(speed) * 1.4)
+    phase += dt * (2.05 + effort * 5.6)
     let i = 0
     while (i < stops.length - 1 && scroll >= stops[i + 1]) i++
     const next = Math.min(i + 1, path.length - 1)
     const p = clamp((scroll - stops[i]) / (stops[i + 1] - stops[i] || 1))
-    const ease = paused ? Number(p >= 0.5) : p * p * (3 - 2 * p)
+    const ease = paused ? Number(p >= 0.5) : p
     const at = (key: number) => mix(path[i][key], path[next][key], ease)
-    const cross = Math.abs(path[i][0] - path[next][0]) > 0.3
-    const arc = paused ? 0 : Math.sin(p * Math.PI)
-    const x = at(0)
-    const dx = x - previous
-    previous = x
+    const span = path[next][0] - path[i][0]
+    const cross = Math.abs(span) > 0.3
+    const arc = paused ? 0 : Math.sin(p * Math.PI) ** 2
+    const stroke = Math.sin(phase)
+    const x = at(0) + (cross ? 0 : 0.044) * arc * (i % 2 ? -1 : 1)
     const follow = 1 - Math.exp(-dt * 7)
+    const heading = Math.tanh((0.5 - x) * 8 + span * speed * 4)
+    turn += follow * (heading - turn)
+    wake += (turn - wake) * (1 - Math.exp(-dt * 4))
     gaze += follow * (aim - gaze)
     pitch += follow * (targetY - pitch)
-    bank += follow * (Math.min(0.26, Math.max(-0.26, dx * 16)) - bank)
-    const shrink = phone ? clamp(scroll / (stops[1] * 0.75)) : 0
+    const lean =
+      effort *
+      (0.11 * stroke + 0.16 * Math.tanh(speed) * Math.cos(p * Math.PI)) *
+      (cross ? Math.sign(span) : 1)
+    bank += follow * (lean - bank)
+    const shrink = phone ? clamp(scroll / stops[1]) : 0
     const exit = Math.max(0, scroll - stops.at(-1)!)
     const left = phone ? mix(0.5, 0.5 + (x - 0.5) * 1.32, shrink) : x
     const top = phone
-      ? mix(0.49, 0.08, shrink)
-      : at(1) - (cross ? Math.cos(p * Math.PI) * 0.16 : 0.04) * arc
-    const k = phone ? mix(1, 0.31, shrink) - 0.14 * arc * shrink : at(2) - (cross ? 0.4 : 0.06) * arc
+      ? mix(0.49, 0.08, shrink) + 0.025 * arc
+      : at(1) + arc * ((cross ? -0.15 : 0.075) * Math.cos(p * Math.PI) + 0.026 * stroke)
+    const k = phone ? mix(1, 0.31, shrink) - 0.07 * arc * shrink : at(2) - (cross ? 0.18 : 0.03) * arc
     const bob = paused ? 0 : Math.sin(time * 1.85) * 11 * k
     const tx = innerWidth * left - size / 2 + (paused ? 0 : Math.sin(time * 1.19) * 8 * k)
     const ty = innerHeight * top - size / 2 + bob - exit
     // Keep moving ink out of the way while crossing text on narrow screens.
-    canvas.style.opacity = String(1 - (phone ? 0.87 * shrink : cross ? 0.67 : 0) * arc ** 4)
+    canvas.style.opacity = String(1 - (phone ? 0.72 * shrink : cross ? 0.12 : 0) * arc ** 4)
     canvas.style.transform = 'translate3d(' + tx + 'px,' + ty + 'px,0) scale(' + k + ')'
-    paint(time, Math.tanh((0.5 - x) * 8), bank + Math.sin(time * 1.85 + 0.75) * 0.05)
+    paint(time, paused ? heading : turn, bank + Math.sin(time * 1.85 + 0.75) * 0.05, effort)
   }
   function tick(now: number) {
     const dt = Math.min(0.064, (now - last) / 1000)
@@ -190,7 +213,8 @@ export function mount(canvas: HTMLCanvasElement, paused: boolean) {
     paused = value
     cancelAnimationFrame(frame)
     if (paused) {
-      time = bank = gaze = pitch = 0
+      time = bank = gaze = pitch = phase = speed = 0
+      wake = -0.95
       draw(0)
     } else {
       last = performance.now()
