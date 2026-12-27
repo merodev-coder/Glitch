@@ -57,7 +57,7 @@ export function Explorer() {
   return (
     <section className="grid catalog" id="lp-commands" tabIndex={-1}>
       <div className="wide">
-        <span className="eyebrow">02 / Command library</span>
+        <span className="eyebrow">04 / Command library</span>
         <h2>Find your next command.</h2>
       </div>
       <div className="wide filters">
