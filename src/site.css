@@ -39,17 +39,91 @@
     width: min(100%, max(530px, 87svh));
   }
   & .chat-window {
-    overflow: hidden;
-    border-radius: clamp(12px, 1.6vw, 28px);
-    background: #171524;
-    box-shadow: 0 14px 32px #19142b18;
-    aspect-ratio: 1.9;
+    background: #ffffff68;
+    border: 1px solid var(--rule);
+    border-radius: 3px;
+    --inset: clamp(14px, 2vw, 32px);
   }
-  & figure img {
-    display: block;
-    width: 114%;
+  & .chat-channel,
+  & .chat-author,
+  & .chat-reactions {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    font-weight: 640;
+  }
+  & .chat-channel {
+    border-bottom: 1px solid var(--rule);
+    padding: 14px var(--inset);
+  }
+  & .chat-channel small {
+    margin-left: auto;
+    font-size: 11px;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: #575954;
+    font-weight: 460;
+  }
+  & .chat-channel::after {
+    content: '';
+    width: 42px;
+    height: 12px;
+    background: repeating-linear-gradient(black 0 1px, transparent 1px 4px);
+  }
+  & .chat-entry {
+    display: grid;
+    grid-template-columns: clamp(34px, 3.6vw, 56px) 1fr;
+    gap: clamp(10px, 1vw, 20px);
+    margin: var(--inset);
+    animation: chat-arrive 0.35s ease-out both;
+  }
+  & .chat-entry:last-child {
+    animation-delay: 0.12s;
+    border-top: 1px dashed var(--rule);
+    padding-top: var(--inset);
+  }
+  & .chat-entry > img,
+  & .chat-entry > svg {
+    width: 100%;
     height: auto;
-    margin: -5.5% -7%;
+    background: #e3e4e0;
+    border-radius: 2px;
+  }
+  & .chat-entry > svg {
+    padding: 20%;
+    color: #f6f7f4;
+    background: #20211f;
+  }
+  & .chat-author small {
+    background: #151614;
+    color: white;
+    padding: 1px 5px;
+    font-size: 10px;
+    letter-spacing: 0.06em;
+  }
+  & .chat-author time {
+    font-weight: 430;
+    font-size: 0.78em;
+    color: #656761;
+  }
+  & .chat-entry p {
+    font:
+      450 clamp(14px, 1.17vw, 19px)/1.65 'Geist Variable',
+      sans-serif;
+    margin-top: 5px;
+  }
+  & .chat-entry b {
+    background: #e3e4e0;
+    font-weight: 550;
+    padding: 1px 4px;
+  }
+  & .chat-reactions button {
+    margin-top: 12px;
+    border: 1px solid #bdbeb9;
+    padding: 5px 10px;
+    border-radius: 3px;
+    font-weight: 500;
+    font-size: 13px;
   }
   & figcaption {
     display: flex;
@@ -58,11 +132,7 @@
     gap: 18px;
     margin-top: 18px;
   }
-  & figcaption small {
-    display: block;
-    margin-bottom: 6px;
-    color: #565753;
-  }
+
   & .lp-link {
     white-space: nowrap;
   }
@@ -229,9 +299,11 @@
     padding-top: 16svh;
   }
 }
-.glitch-landing .chat-window img[src='/suggestions.png'] {
-  width: 119%;
-  margin: -7.9% -9.5%;
+@keyframes chat-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
 }
 @media (pointer: coarse) and (prefers-reduced-motion: no-preference) {
   html:has(.glitch-landing:not(.motion-off)):not(:has(.shade)) {

@@ -62,7 +62,7 @@ function SuggestionDemo() {
       </label>
       {preview ? (
         <div className="lp-reply" role="status">
-          <img width="36" height="36" src="/avatar.png" alt="" />
+          <img width="36" height="36" src="/glitch-mono.png" alt="" />
           <div>
             <strong>Glitch</strong>
             <p>

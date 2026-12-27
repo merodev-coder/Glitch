@@ -75,7 +75,13 @@ try {
     await click(name)
     const img = page.locator('.chat-window img')
     await img.evaluate((el) => el.decode())
-    assert.equal(await img.evaluate((el) => getComputedStyle(el).filter), 'none')
+    await click(name === 'First impressions' ? 'Wave' : 'Vote up')
+    await page.locator('.chat-reactions [aria-pressed=true]').waitFor()
+    if (name === 'Community votes') {
+      await click('Vote down')
+      assert.equal(await page.locator('.chat-reactions [aria-pressed=true]').count(), 1)
+      assert.equal(await page.getByRole('button', { name: 'Vote down' }).innerText(), '3')
+    }
   }
   await page.mouse.wheel(0, -100)
   await page.waitForFunction(() => window.scrollY === 0)

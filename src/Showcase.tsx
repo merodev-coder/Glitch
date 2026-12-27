@@ -1,5 +1,9 @@
 import { useState } from 'react'
 import {
+  Hash,
+  Hand,
+  ThumbsUp,
+  ThumbsDown,
   ArrowUpRight,
   ChevronRight,
   MessagesSquare,
@@ -20,9 +24,73 @@ const demos = [
     id: 'suggestions',
     title: 'Community votes',
     icon: MessagesSquare,
-    text: 'Collect an idea, add a vote and confirm delivery in a private reply.',
+    text: 'Let members suggest ideas and vote on what happens next.',
   },
 ]
+function ChatPreview({ welcome }: { welcome: boolean }) {
+  const [reaction, react] = useState('')
+  const choices = welcome
+    ? [{ label: 'Wave', Icon: Hand, count: 6 }]
+    : [
+        { label: 'Vote up', Icon: ThumbsUp, count: 12 },
+        { label: 'Vote down', Icon: ThumbsDown, count: 2 },
+      ]
+  return (
+    <div className="chat-window">
+      <div className="chat-channel">
+        <Hash size={18} />
+        {welcome ? 'welcome' : 'suggestions'}
+        <small>Preview</small>
+      </div>
+      <div className="chat-entry">
+        <img src="/glitch-mono.png" width="48" height="48" alt="" />
+        <div>
+          <div className="chat-author">
+            Glitch <small>APP</small>
+            <time>10:24 AM</time>
+          </div>
+          {welcome ? (
+            <p>
+              Welcome to Studio, <b>@Nova</b>!<br />
+              Tell us about yourself in <b>#introductions</b>.
+            </p>
+          ) : (
+            <p>
+              <b>@Nova</b> suggested a pixel art contest.
+              <br />
+              Who’s in for Friday night?
+            </p>
+          )}
+          <div className="chat-reactions">
+            {choices.map(({ label, Icon, count }) => (
+              <button
+                type="button"
+                key={label}
+                aria-label={label}
+                aria-pressed={reaction === label}
+                onClick={() => react(reaction === label ? '' : label)}
+              >
+                <Icon size={15} />
+                {count + Number(reaction === label)}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+      <div className="chat-entry">
+        <svg viewBox="0 0 16 16" aria-hidden="true" fill="currentColor">
+          <path d="M2 1h3v2h2v3h2v2h2V1h3v14h-3v-2H9v-3H7V8H5v7H2z" />
+        </svg>
+        <div>
+          <div className="chat-author">
+            Nova <time>10:25 AM</time>
+          </div>
+          <p>{welcome ? 'Hey everyone! Glad to be here.' : 'I can make the poster!'}</p>
+        </div>
+      </div>
+    </div>
+  )
+}
 export function Showcase({ choose }: { choose: (id: string) => void }) {
   const [selected, pick] = useState(0)
   const demo = demos[selected]
@@ -43,21 +111,9 @@ export function Showcase({ choose }: { choose: (id: string) => void }) {
         </div>
       </div>
       <figure>
-        <div className="chat-window">
-          <img
-            key={demo.id}
-            loading="lazy"
-            src={'/' + demo.id + '.png'}
-            width={1672}
-            height={941}
-            alt={demo.title + ' · Discord illustration'}
-          />
-        </div>
+        <ChatPreview key={demo.id} welcome={demo.id === 'welcome'} />
         <figcaption>
-          <span>
-            <small>Illustrative preview</small>
-            {demo.text}
-          </span>
+          <span>{demo.text}</span>
           <button
             className="lp-link"
             onClick={() => choose(demo.id === 'welcome' ? 'welcome' : 'suggest')}

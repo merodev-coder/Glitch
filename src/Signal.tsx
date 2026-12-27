@@ -168,7 +168,7 @@ export function LevelDemo() {
     <div className="level-art">
       <span className="eyebrow">Level preview</span>
       <div>
-        <img src="/avatar.png" alt="" />
+        <img src="/glitch-mono.png" alt="" />
         <strong>Level {level}</strong>
         <b key={level}>+{level % 5 === 0 ? 125 : 25} points</b>
       </div>
