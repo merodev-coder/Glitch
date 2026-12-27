@@ -28,10 +28,12 @@ export function mount(canvas: HTMLCanvasElement, paused: boolean) {
     last = 0,
     time = 0,
     gaze = 0,
-    aim = 0,
+    cursor: { x: number; y: number } | null = null,
+    pullX = 0,
+    pullY = 0,
     pitch = 0,
     eyeLift = 0,
-    targetY = 0
+    attention = 0
   let stops: number[] = [],
     size = 0,
     phone = false,
@@ -49,8 +51,10 @@ export function mount(canvas: HTMLCanvasElement, paused: boolean) {
     if (paused) draw(0)
   }
   function pointer(e: PointerEvent) {
-    aim = (e.clientX / innerWidth) * 2 - 1
-    targetY = (e.clientY / innerHeight) * 2 - 1
+    cursor = e.pointerType === 'touch' ? null : { x: e.clientX, y: e.clientY }
+  }
+  function release() {
+    cursor = null
   }
   function paint(t: number, turn: number, tilt: number, effort: number) {
     const c = ctx
@@ -63,7 +67,7 @@ export function mount(canvas: HTMLCanvasElement, paused: boolean) {
     c.scale(1 + effort * pulse * 0.028, 1 - effort * pulse * 0.028)
     const glitch = t % 5.8 > 5.61
     const yaw = turn * 32 + gaze * 14 + effort * pulse * 7
-    const nod = Math.sin(t * 1.9) * 5 + pitch * (14 + 15 * effort) + effort * Math.cos(phase) * 4
+    const nod = Math.sin(t * 1.9) * 5 + pitch * (31 - 2 * effort) + effort * Math.cos(phase) * 4
     const ink = '#0b0c0b'
     // Loose blocks drift away from the back of the hood.
     for (let i = 0; i < 13; i++) {
@@ -120,12 +124,7 @@ export function mount(canvas: HTMLCanvasElement, paused: boolean) {
     for (const side of [-1, 1]) {
       const h = 59 * blink
       c.fillStyle = '#fff'
-      c.fillRect(
-        side * 62 - 26 + yaw * 0.33 + gaze * 11,
-        166 + nod * 0.32 + eyeLift * (4 + 23 * effort) - h / 2,
-        52,
-        h,
-      )
+      c.fillRect(side * 62 - 26 + yaw * 0.33 + gaze * 17, 166 + nod * 0.32 + eyeLift * 26 - h / 2, 52, h)
     }
     c.restore()
     if (glitch) {
@@ -188,7 +187,25 @@ export function mount(canvas: HTMLCanvasElement, paused: boolean) {
     const side = Math.tanh(lateral * Math.sign(speed) * 9)
     const vertical = Math.tanh(speed * 3)
     const intent = Math.tanh(Math.abs(speed) * 3)
-    const heading = mix(Math.tanh((0.5 - x) * 8), side, intent)
+    const shrink = phone ? clamp(scroll / stops[1]) : 0
+    const exit = Math.max(0, scroll - stops.at(-1)!)
+    const left = phone ? mix(0.5, 0.5 + (x - 0.5) * 1.32, shrink) : x
+    const top = phone
+      ? mix(0.49, 0.08, shrink) + 0.025 * arc
+      : at(1) + arc * ((cross ? -0.15 : 0.075) * Math.cos(p * Math.PI) + 0.026 * stroke)
+    const k = phone ? mix(1, 0.31, shrink) - 0.07 * arc * shrink : at(2) - (cross ? 0.18 : 0.03) * arc
+    // Use the floating head as the origin, regardless of which side it occupies.
+    const radius = Math.max(65, size * k * 0.32)
+    const dx = cursor ? cursor.x - innerWidth * left : 0
+    const dy = cursor ? cursor.y - (innerHeight * top - exit + radius * 0.16) : 0
+    const distance = Math.hypot(dx, dy, radius * 0.44)
+    const aim = dx / distance
+    const targetY = dy / distance
+    attention += follow * (Number(!!cursor) - attention)
+    const heading = mix(mix(Math.tanh((0.5 - x) * 8), aim, attention), side, intent)
+    const bodyFollow = 1 - Math.exp(-dt * 5)
+    pullX += bodyFollow * (aim * (1 - intent) - pullX)
+    pullY += bodyFollow * (targetY * (1 - intent) - pullY)
     const eyeFollow = 1 - Math.exp(-dt * 20)
     gaze += eyeFollow * (mix(aim, side, intent) - gaze)
     eyeLift += eyeFollow * (mix(targetY, vertical, intent) - eyeLift)
@@ -199,17 +216,12 @@ export function mount(canvas: HTMLCanvasElement, paused: boolean) {
       effort *
       (0.11 * stroke + 0.16 * Math.tanh(speed) * Math.cos(p * Math.PI)) *
       (cross ? Math.sign(span) : 1)
-    bank += follow * (lean * 0.65 + turn * pitch * 0.13 * effort - bank)
-    const shrink = phone ? clamp(scroll / stops[1]) : 0
-    const exit = Math.max(0, scroll - stops.at(-1)!)
-    const left = phone ? mix(0.5, 0.5 + (x - 0.5) * 1.32, shrink) : x
-    const top = phone
-      ? mix(0.49, 0.08, shrink) + 0.025 * arc
-      : at(1) + arc * ((cross ? -0.15 : 0.075) * Math.cos(p * Math.PI) + 0.026 * stroke)
-    const k = phone ? mix(1, 0.31, shrink) - 0.07 * arc * shrink : at(2) - (cross ? 0.18 : 0.03) * arc
+    bank += follow * (lean * 0.65 + turn * pitch * 0.13 + pullX * 0.08 - bank)
     const bob = paused ? 0 : Math.sin(time * 1.85) * 11 * k
-    const tx = innerWidth * left - size / 2 + (paused ? 0 : Math.sin(time * 1.19) * 8 * k)
-    const ty = innerHeight * top - size / 2 + bob - exit
+    const drift = Math.min(40, radius * 0.17)
+    const tx =
+      drift * pullX + innerWidth * left - size / 2 + (paused ? 0 : Math.sin(time * 1.19) * 8 * k)
+    const ty = drift * pullY + innerHeight * top - size / 2 + bob - exit
     // Keep moving ink out of the way while crossing text on narrow screens.
     canvas.style.opacity = String(1 - (phone ? 0.72 * shrink : cross ? 0.12 : 0) * arc ** 4)
     canvas.style.transform = 'translate3d(' + tx + 'px,' + ty + 'px,0) scale(' + k + ')'
@@ -229,7 +241,7 @@ export function mount(canvas: HTMLCanvasElement, paused: boolean) {
     paused = value
     cancelAnimationFrame(frame)
     if (paused) {
-      time = bank = gaze = pitch = eyeLift = phase = speed = 0
+      pullX = pullY = attention = time = bank = gaze = pitch = eyeLift = phase = speed = 0
       wake = -0.95
       draw(0)
     } else {
@@ -239,6 +251,8 @@ export function mount(canvas: HTMLCanvasElement, paused: boolean) {
   }
   const observer = new ResizeObserver(measure)
   sections.forEach((s) => observer.observe(s))
+  document.addEventListener('pointerleave', release)
+  window.addEventListener('blur', release)
   addEventListener('resize', measure)
   addEventListener('pointermove', pointer)
   addEventListener('scroll', scroll)
@@ -249,6 +263,8 @@ export function mount(canvas: HTMLCanvasElement, paused: boolean) {
     dispose() {
       cancelAnimationFrame(frame)
       observer.disconnect()
+      document.removeEventListener('pointerleave', release)
+      window.removeEventListener('blur', release)
       removeEventListener('resize', measure)
       removeEventListener('pointermove', pointer)
       removeEventListener('scroll', scroll)
