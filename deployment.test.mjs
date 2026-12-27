@@ -20,7 +20,11 @@ test('Render binds publicly without enabling the offline owner or trusting arbit
   assert.equal(site.accepts(new URL(backend).host, origin), true)
   assert.equal(site.accepts(new URL(backend).host, 'https://other.pages.dev'), false)
   assert.equal(site.accepts('example.invalid', undefined), false)
-  assert.equal(deployment(10000, { RENDER_EXTERNAL_URL: backend }).origin, backend)
+  const production = deployment(10000, { RENDER_EXTERNAL_URL: backend })
+  assert.equal(production.origin, 'https://glitch.merodev1310.workers.dev')
+  assert.equal(production.accepts(new URL(backend).host, 'https://other.workers.dev'), false)
+  const fork = 'https://other.onrender.com'
+  assert.equal(deployment(10000, { RENDER_EXTERNAL_URL: fork }).origin, fork)
   assert.throws(() => deployment(10000, { NODE_ENV: 'production' }))
   assert.throws(() => deployment(10000, { PUBLIC_ORIGIN: 'http://example.com' }))
   assert.equal(createAuth(10000, env).session({ headers: {} }).owner, false)

@@ -133,3 +133,7 @@ With a cloud workspace, the running Node server sends one read-only HEAD request
 3. Enable Discord in Supabase and allow the Pages address followed by `/auth/discord/callback` in Authentication → URL Configuration. Use the Supabase provider callback in Discord. Confirm the guild workspace exists in Supabase before starting the bot.
 4. Stop any local bot using the same token. Set Render's `REDIS_URL` to the private Upstash rediss URL. For an existing installation, copy the entire JSON array from `data/commands-<application>-<guild>.json` into `GLITCH_COMMAND_IDS` on Render before syncing. Use only IDs from that bot and guild. Redis takes precedence once initialized. Keep a private backup. Unrecognized commands remain protected.
 5. Check `/healthz` on Render for HTTP availability, then verify Discord login and bot status through Pages. A sleeping web service cannot process Discord events or send heartbeats. Local usage counters can reset when Render replaces the filesystem, so they cannot guarantee a spending cap.
+
+## Production Worker
+
+Build from the repository root with `npm run build` and deploy with `npx wrangler deploy`. The Worker routes /api and /auth requests before the static site fallback. Only glitch-co2x.onrender.com defaults to https://glitch.merodev1310.workers.dev as its frontend. An explicit PUBLIC_ORIGIN on Render takes priority. Allow https://glitch.merodev1310.workers.dev/auth/discord/callback in Supabase Auth redirect URLs. Keep the Supabase callback in the Discord Developer Portal.

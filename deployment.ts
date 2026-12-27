@@ -14,7 +14,9 @@ export function deployment(port: number, env: NodeJS.ProcessEnv) {
   const render =
     env.RENDER_EXTERNAL_URL?.trim() ||
     (env.RENDER_EXTERNAL_HOSTNAME ? 'https://' + env.RENDER_EXTERNAL_HOSTNAME : '')
-  const frontend = env.PUBLIC_ORIGIN?.trim()
+  // Only this production service defaults to our Worker. Forks retain their own origin.
+  const frontend = env.PUBLIC_ORIGIN?.trim() ||
+    (render === 'https://glitch-co2x.onrender.com' ? 'https://glitch.merodev1310.workers.dev' : '')
   const hosted = !!(render || frontend || env.RENDER === 'true' || env.NODE_ENV === 'production')
   if (hosted && !frontend && !render) throw new Error('Set PUBLIC_ORIGIN to your HTTPS site URL.')
   const origin = hosted ? httpsOrigin(frontend || render) : 'http://127.0.0.1:' + port
