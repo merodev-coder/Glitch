@@ -1,9 +1,9 @@
 .directory .filters .btn {
-  border-radius: 24px;
+  border-radius: 3px;
   transition: 0.2s;
 }
 .directory .filters [aria-pressed='true'] {
-  color: #20142b;
+  color: var(--paper);
   background: var(--accent);
 }
 .directory .results {
@@ -23,7 +23,7 @@
 .directory .command-item p {
   font-size: 14px;
   margin: 6px 0 1px;
-  color: #cec9d6;
+  color: var(--ink);
 }
 .directory code {
   font-size: 12px;

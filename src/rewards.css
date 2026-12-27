@@ -1,19 +1,19 @@
-:root[data-theme='mint'] {
+:root[data-theme='mint'] .dashboard {
   --shell: #071310;
   --accent: #80f4bd;
   --spark: #d1ffaf;
 }
-:root[data-theme='sunset'] {
+:root[data-theme='sunset'] .dashboard {
   --shell: #1b0e14;
   --accent: #ffb38b;
   --spark: #ffacdb;
 }
-:root[data-theme='ocean'] {
+:root[data-theme='ocean'] .dashboard {
   --shell: #050f1c;
   --accent: #8ecbff;
   --spark: #87f6f1;
 }
-:root[data-theme='nebula'] {
+:root[data-theme='nebula'] .dashboard {
   --shell: #130c25;
   --accent: #caabff;
   --spark: #ff8edb;
@@ -28,6 +28,11 @@
       transparent
     ),
     var(--shell);
+  color-scheme: dark;
+  --ink: #f8f8f8;
+  --paper: var(--shell);
+  --surface: var(--tint);
+  --soft: color-mix(in srgb, var(--accent) 14%, var(--shell));
   --tint: color-mix(in srgb, var(--shell), var(--accent) 6%);
   --muted: color-mix(in srgb, var(--accent) 19%, #aaa5b3);
   --line: color-mix(in srgb, var(--accent) 16%, transparent);
@@ -90,7 +95,7 @@
   min-width: 0;
   font-variant-numeric: tabular-nums;
   padding-bottom: 40px;
-  --peach: var(--spark, #ffd3bf);
+  --peach: var(--spark, #565855);
   & strong {
     font-weight: 550;
   }
@@ -101,9 +106,7 @@
   & .btn {
     font-size: 13px;
   }
-  & .btn.primary:hover {
-    color: #140e1b;
-  }
+
   & h2 svg,
   & .equipped,
   & code {
@@ -113,9 +116,9 @@
 .rewards-message {
   margin-top: 18px;
   padding: 12px 15px;
-  border-radius: 12px;
+  border-radius: 3px;
   border: 1px solid var(--line);
-  background: #ffffff08;
+  background: var(--surface);
   overflow-wrap: anywhere;
 }
 .rewards-profile {
@@ -125,20 +128,12 @@
   gap: clamp(20px, 3vw, 40px);
   padding: clamp(18px, 3vw, 32px);
   margin-top: 24px;
-  border-radius: 16px;
+  border-radius: 3px;
   border: 1px solid var(--line);
-  box-shadow: inset 0 1px #ffffff0d;
-  background:
-    radial-gradient(
-      ellipse 200px 130px at 0 0,
-      color-mix(in srgb, var(--accent) 13%, transparent),
-      transparent
-    ),
-    linear-gradient(104deg, #ffffff03, color-mix(in srgb, var(--peach) 6%, transparent));
+  background: var(--surface);
 }
 .rewards-member img {
   flex-shrink: 0;
-  mix-blend-mode: screen;
 }
 .rewards-member div {
   min-width: 0;
@@ -152,18 +147,18 @@
   display: block;
   appearance: none;
   border: none;
-  background: #ffffff13;
+  background: var(--soft);
   width: 100%;
   height: 8px;
   margin: 10px 0;
-  border-radius: 8px;
+  border-radius: 3px;
   overflow: hidden;
 }
 .rewards-track progress::-webkit-progress-bar {
   background: transparent;
 }
 .rewards-track progress::-webkit-progress-value {
-  border-radius: 8px;
+  border-radius: 3px;
   background: linear-gradient(90deg, var(--accent), var(--peach));
 }
 .rewards-track progress::-moz-progress-bar {
@@ -228,7 +223,7 @@
   height: 48px;
   padding: 10px;
   border: 1px solid color-mix(in srgb, var(--swatch-a) 28%, transparent);
-  border-radius: 10px;
+  border-radius: 3px;
   background-image: radial-gradient(
     ellipse 58px 40px at 100% 0,
     color-mix(in srgb, var(--swatch-b) 28%, transparent),

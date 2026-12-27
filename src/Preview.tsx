@@ -210,7 +210,7 @@ function Simulation({ flow, bot, trigger }: Props & { trigger: Block }) {
                   )}
                 </div>
                 <div className="sim-body">
-                  <img src="/avatar.png" alt="" width="32" height="32" />
+                  <img src="/glitch-mono.png" alt="" width="32" height="32" />
                   <div>
                     <div className="sim-author">
                       Glitch <span>APP</span>

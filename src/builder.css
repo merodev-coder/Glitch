@@ -2,18 +2,18 @@
   display: grid;
   grid-template-rows: auto 1fr auto;
   height: 100dvh;
-  background: #09090c;
+  background: var(--paper);
 }
 .builder header,
 .builder footer {
   padding: 12px 18px;
-  background: #101014;
+  background: var(--surface);
   border-bottom: 1px solid var(--line);
 }
 .builder footer {
   border-top: 1px solid var(--line);
   font-size: 13px;
-  color: #c9c2d4;
+  color: var(--muted);
   max-height: 105px;
   overflow: auto;
 }
@@ -40,7 +40,7 @@
 }
 .studio aside {
   overflow: auto;
-  background: #101014;
+  background: var(--surface);
   padding: 18px;
 }
 .outline {
@@ -59,8 +59,8 @@
   align-items: center;
   gap: 12px;
   font-size: 13px;
-  border-radius: 8px;
-  color: #c0bcc7;
+  border-radius: 3px;
+  color: var(--muted);
 }
 .outline small {
   font:
@@ -76,7 +76,7 @@
   margin-top: 18px;
 }
 .outline button svg {
-  color: #d9b6ff;
+  color: var(--ink);
 }
 .outline button {
   text-align: left;
@@ -95,37 +95,37 @@
 }
 .outline button:hover,
 .picker button:hover {
-  background: #ffffff0b;
+  background: var(--soft);
 }
 .builder .active,
 .outline button.active {
-  background: #c8a2ff1f;
-  color: #e3caff;
+  background: var(--soft);
+  color: var(--ink);
 }
 .canvas {
   position: relative;
   min-width: 0;
   min-height: 0;
 }
-.canvas .react-flow.dark {
-  --xy-background-color: #09090c;
-  --xy-edge-stroke: #a789d0;
-  --xy-edge-stroke-selected: #ffd5bc;
+.canvas .react-flow.light {
+  --xy-background-color: var(--paper);
+  --xy-edge-stroke: var(--muted);
+  --xy-edge-stroke-selected: var(--ink);
   --xy-edge-stroke-width: 1.7;
-  --xy-handle-background-color: #d9b6ff;
-  --xy-controls-button-background-color: #1b1921;
+  --xy-handle-background-color: var(--ink);
+  --xy-controls-button-background-color: var(--surface);
 }
 .canvas .react-flow__handle {
   width: 10px;
   height: 10px;
-  border: 2px solid #252032;
+  border: 2px solid var(--line);
 }
 .canvas .react-flow__handle:hover {
   background: white;
 }
 .canvas .react-flow__controls {
   border: 1px solid var(--line);
-  border-radius: 9px;
+  border-radius: 3px;
   overflow: hidden;
 }
 .canvas .react-flow__controls-button {
@@ -140,17 +140,16 @@
 }
 .block {
   width: 230px;
-  background: linear-gradient(125deg, #232129, #19181e);
-  border: 1px solid #43404b;
-  border-radius: 14px;
-  box-shadow: 0 6px 18px #0003;
-  color: #fff;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  box-shadow: 0 3px 10px #0001;
+  color: var(--ink);
 }
 .block.chosen {
-  border-color: #d5b4ff;
-  box-shadow:
-    0 0 0 3px #ac6ffc24,
-    0 4px 26px #0006;
+  outline: 2px solid var(--ink);
+  border-color: var(--line);
+  box-shadow: 0 3px 10px #0001;
 }
 .block > .row {
   padding: 13px;
@@ -163,21 +162,21 @@
 .tile {
   width: 34px;
   height: 34px;
-  border-radius: 10px;
-  background: #c7abff18;
-  color: #d1b5ff;
+  border-radius: 3px;
+  background: var(--soft);
+  color: var(--ink);
   display: grid;
   place-items: center;
   flex-shrink: 0;
 }
 .block.trigger i,
 .tile.peach {
-  background: #ffc1a524;
-  color: #ffcaab;
+  background: var(--soft);
+  color: var(--ink);
 }
 .block.condition i {
-  background: #a4e3fb22;
-  color: #a4e3fb;
+  background: var(--soft);
+  color: var(--ink);
 }
 .block strong,
 .block small {
@@ -196,10 +195,10 @@
 }
 .exits {
   display: flex;
-  border-top: 1px solid #ffffff0d;
+  border-top: 1px solid var(--line);
   text-align: center;
   text-transform: capitalize;
-  color: #bdafc9;
+  color: var(--muted);
   font-size: 10px;
   padding: 5px 0 7px;
 }
@@ -210,22 +209,22 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid #a782ca80;
+  border: 1px solid var(--line);
   position: absolute;
   bottom: -39px;
   margin-left: calc(50% - 13px);
   border-radius: 100%;
   width: 26px;
   height: 26px;
-  background: #282230;
-  color: #dbbbff;
+  background: var(--surface);
+  color: var(--ink);
 }
 .exits > div:nth-last-child(2) button,
 .exits > div:nth-child(2) button {
   margin-left: calc(25% - 13px);
 }
 .exits button:hover {
-  background: #59426b;
+  background: var(--soft);
 }
 .studio .inspector {
   border-left: 1px solid var(--line);
@@ -246,14 +245,14 @@
   margin-top: 32px;
 }
 .inspector code {
-  color: #d9b6ff;
+  color: var(--ink);
   overflow-wrap: anywhere;
 }
 .composer {
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: 3px;
   overflow: hidden;
-  background: #19191e;
+  background: var(--surface);
 }
 .composer > .row {
   border-bottom: 1px solid var(--line);
@@ -279,19 +278,19 @@
   font-size: 13px;
 }
 .token {
-  color: #dbbefd;
+  color: var(--ink);
   font:
     12px 'Geist Mono Variable',
     monospace;
-  background: #241f30;
-  border: 1px solid #3b314c;
-  border-radius: 6px;
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 3px;
   padding: 6px 8px;
   overflow-wrap: anywhere;
   max-width: 100%;
 }
 .token:hover {
-  background: #3d2e55;
+  background: var(--soft);
 }
 .modal.picker {
   width: min(325px, 94vw);
@@ -314,10 +313,10 @@
   width: 100%;
   text-align: left;
   padding: 12px;
-  border-radius: 8px;
+  border-radius: 3px;
 }
 .picker > button svg {
-  color: #d0afff;
+  color: var(--ink);
 }
 @media (max-width: 1120px) {
   .studio {
@@ -341,7 +340,7 @@
     inset-block: 0;
     width: min(340px, 95vw);
     z-index: 8;
-    box-shadow: -10px 0 80px #0009;
+    box-shadow: 0 3px 10px #0001;
   }
   .studio .inspector.shown,
   .panel-head .dismiss {

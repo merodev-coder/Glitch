@@ -2,15 +2,21 @@
   box-sizing: border-box;
 }
 html {
-  color-scheme: dark;
+  color-scheme: light;
   font:
     14px/1.5 'Geist Variable',
     Arial,
     sans-serif;
-  color: #faf9fc;
-  --muted: #aaa5b3;
-  --line: #ffffff1a;
-  --accent: #dfbeff;
+  --paper: #eeefec;
+  --surface: #fafbf8;
+  --ink: #10110f;
+  --muted: #555752;
+  --line: #c5c7c1;
+  --accent: var(--ink);
+  --soft: #e2e4df;
+  --mono: 'Geist Mono Variable', monospace;
+  color: var(--ink);
+  background: var(--paper);
 }
 body {
   margin: 0;
@@ -33,7 +39,7 @@ button:disabled {
   cursor: default;
 }
 :focus-visible {
-  outline: 2px solid #e3bcff;
+  outline: 2px solid var(--ink);
   outline-offset: 2px;
 }
 svg {
@@ -88,20 +94,20 @@ svg {
   & select {
     width: 100%;
     min-width: 0;
-    background-color: #ffffff06;
+    background-color: var(--surface);
     border: 1px solid var(--line);
-    border-radius: 9px;
+    border-radius: 3px;
     padding: 9px 11px;
-    color: #fafafa;
+    color: var(--ink);
     font-size: 14px;
     font-weight: 400;
   }
   & input::placeholder,
   & textarea::placeholder {
-    color: #99939e;
+    color: var(--muted);
   }
   & option {
-    background: #161519;
+    background: var(--surface);
   }
   & a {
     color: var(--accent);
@@ -134,42 +140,47 @@ svg {
     background-color 0.18s,
     box-shadow 0.18s;
   font-size: 13px;
-  border-radius: 9px;
+  border-radius: 3px;
 }
 .icon {
   width: 32px;
   height: 32px;
   flex-shrink: 0;
-  color: #c2bdca;
+  color: var(--muted);
 }
 .btn {
   font-weight: 500;
   padding: 8px 14px;
-  background: #ffffff08;
-  border: 1px solid #ffffff21;
+  background: var(--surface);
+  border: 1px solid var(--line);
   text-decoration: none;
 }
 .icon:enabled:hover,
 .btn:enabled:hover {
-  background-color: #ffffff13;
-  color: white;
+  background-color: var(--soft);
+  color: var(--ink);
 }
 .btn.primary,
 .dashboard a.primary {
-  background: linear-gradient(115deg, #d9bbf8, #ffd3bf);
-  color: #170f20;
-  border: 1px solid #ffefe977;
+  background: var(--ink);
+  color: var(--paper);
+  border: 1px solid var(--ink);
 }
-.btn.primary:hover {
-  box-shadow: 0 0 20px #e5afe632;
+.btn.primary:enabled:hover,
+.dashboard a.primary:hover {
+  background: var(--ink);
+  color: var(--paper);
+  opacity: 0.83;
 }
 .danger,
 .warn {
-  color: #ffbaaa;
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-style: dotted;
 }
 .toggle {
   font-size: 13px;
-  color: #e1d9eb;
+  color: var(--ink);
   cursor: pointer;
 }
 .toggle input {
@@ -178,7 +189,7 @@ svg {
   width: 30px;
   height: 18px;
   border-radius: 20px;
-  background: #46414f;
+  background: var(--muted);
   border: 0;
   padding: 3px;
   cursor: pointer;
@@ -193,11 +204,11 @@ svg {
   transition: transform 0.15s;
 }
 .toggle input:checked {
-  background: #d8b8f4;
+  background: var(--accent);
 }
 .toggle input:checked:before {
   transform: translateX(12px);
-  background: #241929;
+  background: var(--paper);
 }
 .shade {
   position: fixed;
@@ -205,16 +216,16 @@ svg {
   z-index: 100;
   display: grid;
   place-items: center;
-  background: #0009;
+  background: #15161359;
   backdrop-filter: blur(6px);
 }
 .modal {
   width: min(500px, 94vw);
-  background: linear-gradient(140deg, #201e26, #111014 55%);
+  background: var(--surface);
   padding: 24px;
-  border: 1px solid #ffffff22;
-  box-shadow: 0 20px 70px #0008;
-  border-radius: 18px;
+  border: 1px solid var(--line);
+  box-shadow: 0 18px 58px #16171226;
+  border-radius: 3px;
   overflow: auto;
   max-height: 94dvh;
 }
@@ -240,19 +251,19 @@ svg {
   font-size: 14px;
   padding: 14px 10px;
   border: 1px solid var(--line);
-  border-radius: 11px;
-  background: #ffffff05;
+  border-radius: 3px;
+  background: var(--surface);
 }
 .choices small {
   display: block;
   font-weight: 400;
 }
 .choices [aria-pressed='true'] {
-  border-color: #d8b5f2;
-  background: #b57eff12;
+  border-color: var(--ink);
+  background: var(--soft);
 }
 .choices svg {
-  color: #dec2fe;
+  color: var(--ink);
 }
 .modal .end {
   margin-top: 24px;
@@ -275,5 +286,71 @@ svg {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+}
+.btn,
+.loading,
+.modal,
+.field,
+.toggle,
+.dashboard nav,
+.builder header,
+.topbar {
+  font-family: var(--mono);
+}
+.modal :is(h1, h2, h3) {
+  font-family: 'Geist Variable', sans-serif;
+}
+dialog.modal .btn.primary {
+  margin-left: auto;
+}
+dialog.modal {
+  color: var(--ink);
+  max-height: 90svh;
+  padding: clamp(18px, 4vw, 30px);
+}
+dialog.modal::backdrop {
+  background: #15161355;
+  backdrop-filter: blur(6px);
+}
+html:has(dialog[open]) {
+  overflow: hidden;
+}
+.auth-brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  margin-bottom: 22px;
+  text-transform: uppercase;
+}
+.auth-brand svg {
+  width: 32px;
+  height: 27px;
+}
+.auth-brand::after {
+  content: '';
+  margin-left: auto;
+  width: 64px;
+  height: 13px;
+  background: repeating-linear-gradient(var(--ink) 0 1px, transparent 1px 4px);
+}
+dialog.modal h2 {
+  font-size: clamp(22px, 4vw, 28px);
+  line-height: 1.12;
+  letter-spacing: -0.045em;
+}
+dialog.modal p {
+  margin-block: 12px 24px;
+  line-height: 1.65;
+}
+dialog.modal .row {
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+@media (max-width: 450px) {
+  dialog.modal .btn.primary {
+    width: 100%;
   }
 }

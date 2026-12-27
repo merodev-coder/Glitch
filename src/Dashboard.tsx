@@ -28,7 +28,7 @@ import {
 import { type Flow } from '../flow'
 import { templates } from '../templates'
 import { type Page, type Workspace, type Update, icons, names, triggerOf, title, uid } from './model'
-import GlassButton from './components/liquid-glass/glass-button'
+
 import Activity from './Activity'
 import Rewards from './Rewards'
 import Commands from './Commands'
@@ -131,7 +131,7 @@ export default function Dashboard({ page, data, open, update, refresh, onTheme, 
       <aside className="sidebar">
         <div className="row spread brand">
           <button onClick={() => go('site')} className="row">
-            <img width="34" alt="" src="/avatar.png" /> Glitch
+            <img width="34" alt="" src="/glitch-mono.png" /> Glitch
           </button>
           <button
             className="icon"
@@ -200,15 +200,9 @@ export default function Dashboard({ page, data, open, update, refresh, onTheme, 
           <button className="icon" title="Setup & docs" onClick={() => go('help')}>
             <CircleHelp />
           </button>
-          <GlassButton
-            size="sm"
-            icon={<Plus size={15} />}
-            iconPosition="start"
-            className="new-feature"
-            onClick={() => go('builder')}
-          >
-            New feature
-          </GlassButton>
+          <button className="btn primary new-feature" onClick={() => go('builder')}>
+            <Plus size={15} /> New feature
+          </button>
         </header>
         <main>
           {(message || bot.error) && (
@@ -232,7 +226,7 @@ export default function Dashboard({ page, data, open, update, refresh, onTheme, 
           ) : (
             <>
               <div className={home ? 'home-title' : ''}>
-                {home && <img src="/avatar.png" alt="" width="62" />}
+                {home && <img src="/glitch-mono.png" alt="" width="62" />}
                 <h1>
                   {home
                     ? flows.length

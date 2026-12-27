@@ -33,7 +33,7 @@ function Progress({ profile: p }: { profile: Profile }) {
   return (
     <section className="rewards-profile" aria-label="Your progress">
       <div className="row rewards-member">
-        <img src="/avatar.png" width="52" height="52" alt="" />
+        <img src="/glitch-mono.png" width="52" height="52" alt="" />
         <div>
           <h2>{p.name}</h2>
           <small>
