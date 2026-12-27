@@ -5,11 +5,18 @@ import { validate, type Flow, type Kind } from '../flow'
 
 const kinds: Kind[] = ['command', 'userMenu', 'messageMenu', 'join']
 const hints = [
-  'Members type a slash',
-  'On a member profile',
-  'On a message',
+  'Type / in chat',
+  'Select a member → Apps',
+  'Select a message → Apps',
   'When members join, leave or boost',
 ]
+const examples: Partial<Record<Kind, string>> = {
+  userMenu: 'Right-click a member and choose Apps → Say hello. Add a reply that greets the selected member.',
+  messageMenu: 'Right-click a message and choose Apps → Flag for review. Send a note to your staff channel.',
+  join: 'When someone joins, send a greeting in #welcome and point them to #rules.',
+  leave: 'When someone leaves, post a departure notice in a private staff channel.',
+  boost: 'When someone boosts the server, thank them in #general.',
+}
 export default function Setup({ start, cancel }: { start: (flow: Flow) => void; cancel: () => void }) {
   const [kind, pick] = useState<Kind>('command')
   const [name, setName] = useState('')
@@ -78,7 +85,7 @@ export default function Setup({ start, cancel }: { start: (flow: Flow) => void; 
             <X />
           </button>
         </div>
-        <p>Choose how your feature starts.</p>
+        <p>Choose what starts the feature. Next, connect an action and test it before saving.</p>
         <div className="choices">
           {kinds.map((k, i) => {
             const Icon = icons[k]
@@ -87,7 +94,7 @@ export default function Setup({ start, cancel }: { start: (flow: Flow) => void; 
                 type="button"
                 key={k}
                 aria-pressed={kind === k || (k === 'join' && event)}
-                onClick={() => pick(k)}
+                onClick={() => pick(k === 'join' && event ? kind : k)}
               >
                 <Icon />
                 <span>
@@ -108,6 +115,17 @@ export default function Setup({ start, cancel }: { start: (flow: Flow) => void; 
             </select>
           </label>
         )}
+        <div className="setup-example" role="status">
+          <strong>{slash ? 'In Discord' : 'Example'}</strong>
+          {slash ? (
+            <>
+              Type <b>/{name.trim() || 'suggest'}</b> in chat.{' '}
+              {desc.trim() || 'For example, send a member’s idea to #suggestions.'}
+            </>
+          ) : (
+            examples[kind]
+          )}
+        </div>
         <label className="field">
           Name
           <input
@@ -138,6 +156,10 @@ export default function Setup({ start, cancel }: { start: (flow: Flow) => void; 
             {error}
           </div>
         )}
+        <small id="import-help" className="import-help">
+          Import opens a Glitch JSON export as a new, disabled copy. Review the actions and channels before
+          turning it on.
+        </small>
         <div className="row end wrap">
           <input
             type="file"
@@ -150,7 +172,12 @@ export default function Setup({ start, cancel }: { start: (flow: Flow) => void; 
               e.target.value = ''
             }}
           />
-          <button type="button" className="btn" onClick={() => file.current?.click()}>
+          <button
+            type="button"
+            aria-describedby="import-help"
+            className="btn"
+            onClick={() => file.current?.click()}
+          >
             <Upload />
             Import
           </button>
