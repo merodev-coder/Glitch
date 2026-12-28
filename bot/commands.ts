@@ -14,8 +14,25 @@ import { moderation } from './moderation.ts'
 import { staff } from './staff.ts'
 import { tags } from './tags.ts'
 import { tools } from './tools.ts'
+import { ticket } from './tickets.ts'
+import { giveaway } from './giveaway.ts'
+import { extras } from './extras.ts'
+import { configure, custom, response } from './responses.ts'
 
 const handlers: Record<CommandName, Command> = {
+  ticket,
+  giveaway,
+  configure,
+  custom,
+  guide: response,
+  support: response,
+  links: response,
+  socials: response,
+  apply: response,
+  schedule: response,
+  partners: response,
+  perks: response,
+  ...extras,
   ...community,
   ...lookups,
   ...management,

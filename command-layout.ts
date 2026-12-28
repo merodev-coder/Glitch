@@ -95,8 +95,7 @@ export function layout(input: ApplicationCommandData[], reserved: string[] = [])
   const paths = new Map<string, string>()
   const aliases = new Map<string, Set<string>>()
   const specs: ApplicationCommandData[] = []
-  // The caller appends custom commands last. Search from that end to keep
-  // familiar built-ins directly accessible when the server exceeds 100 commands.
+  // Callers put their highest-priority commands first. Group from the end.
   const candidates: Candidate[] = []
   if (excess > 0) {
     for (const spec of slash.toReversed()) {

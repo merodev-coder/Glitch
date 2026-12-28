@@ -2,7 +2,27 @@
 export type Entry = { name: string; description: string; category: string; usage?: string }
 
 const groups = {
+  Services: {
+    ticket: ['Start a private support thread or check your ticket.', 'open | status | close | setup [user]'],
+    giveaway: [
+      'Run a giveaway with one entry per member and a random winner.',
+      'create prize | enter | status | draw | cancel',
+    ],
+    configure: ['Manage server-specific replies and shortcuts.', 'set name response | reset name | list'],
+    custom: ['Look up a shortcut configured for this server.', 'name'],
+    guide: ['Read the server’s getting started guide.'],
+    support: ['Find the server’s support instructions.'],
+    links: ['Get the official links for this server.'],
+    socials: ['Find the community’s social accounts.'],
+    apply: ['Find out how to apply for a role here.'],
+    schedule: ['Review this community’s event schedule.'],
+    partners: ['See the server’s partners.'],
+    perks: ['Learn about this community’s member benefits.'],
+  },
   Play: {
+    choose: ['Pick one option at random.', 'choices'],
+    teams: ['Shuffle players into balanced teams.', 'players count'],
+    '8ball': ['Ask the magic eight ball a question.', 'question'],
     cat: ['Bring a surprise cat into the chat.'],
     dadjoke: ['Roll the dice on a groan-worthy joke.'],
     dog: ['Meet a random dog.'],
@@ -13,6 +33,9 @@ const groups = {
     pokemon: ['Look up a Pokémon’s types and base stats.', 'name'],
   },
   Tools: {
+    timestamp: ['Turn UTC into a Discord timestamp for every time zone.', 'utc'],
+    countdown: ['Post a live countdown for an event.', 'utc event'],
+    ping: ['Check Discord gateway latency.'],
     github: ['Check a public repository’s language, stars and last update.', 'repo'],
     itunes: ['Look up a track, artist and album in the Apple catalog.', 'song'],
     space: ['Locate the International Space Station right now.'],
@@ -23,6 +46,14 @@ const groups = {
     inviteinfo: ['Check the destination of a Discord invitation.', 'code'],
   },
   Community: {
+    servericon: ['Get a high-resolution copy of the server icon.'],
+    banner: ['See a member’s profile banner.', '[user]'],
+    channelinfo: ['Show the current channel topic, creation date and slowmode.'],
+    joined: ['Find out when a member joined.', '[user]'],
+    accountage: ['See the age of a Discord account.', '[user]'],
+    permissions: ['Check your own permissions in this channel.'],
+    boosts: ['Show active server boosts and boost tier.'],
+    bots: ['List bot accounts in this server.'],
     avatar: ['Open a member’s avatar in full size.', '[user]'],
     emotes: ['Browse this server’s custom emoji.', '[search]'],
     membercount: ['Count everyone in this server.'],
@@ -57,10 +88,7 @@ const groups = {
     unmute: ['End a member’s timeout now.', 'user [reason]'],
     softban: ['Ban and immediately unban, removing the last day of their messages.', 'user reason'],
     clean: ['Remove recent Glitch posts from this channel, skipping pinned messages.', '[count]'],
-    purge: [
-      'Remove recent unpinned messages by author or type in this channel.',
-      'count [filter] [user]',
-    ],
+    purge: ['Remove recent unpinned messages by author or type in this channel.', 'count [filter] [user]'],
     lock: ['Pause new posts from the everyone role in a text channel.', 'channel'],
     unlock: ['Restore the send permission saved by Glitch when locking a channel.', 'channel'],
     warn: ['Record a warning in the server’s private casebook.', 'user reason'],

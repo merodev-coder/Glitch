@@ -18,7 +18,7 @@ const needle = (i: Interaction) => i.options.getString('search')?.trim().toLower
 
 // Reuse member data across staff queries without requesting all members on every call.
 const synced = new Map<string, number>()
-async function roster(i: Interaction) {
+export async function roster(i: Interaction) {
   const guild = i.guild
   if (
     guild.members.cache.size < guild.memberCount &&

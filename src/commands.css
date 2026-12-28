@@ -46,3 +46,23 @@
     padding: 6px 10px;
   }
 }
+.directory .service-help {
+  margin: 16px 0;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.directory .service-help summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.directory .service-help h3 {
+  font-size: 1em;
+  margin: 16px 0 4px;
+}
+.directory .service-help code {
+  background: var(--soft);
+  padding: 1px 3px;
+}
