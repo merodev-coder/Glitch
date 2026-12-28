@@ -29,6 +29,28 @@ export default function Commands({
     <section className="directory">
       <h1>Bot commands</h1>
       <p>Choose which commands your members can use. Discord permissions still apply.</p>
+      <details className="service-help">
+        <summary>Set up tickets, giveaways and custom replies</summary>
+        <h3>Private support</h3>
+        <p>
+          Run <code>/ticket setup</code> in your help channel. Pick a responder or leave it blank for the
+          server owner. Members use <code>/ticket open</code> and describe the problem inside the private
+          thread. Thread moderators can also read it. Use <code>/ticket close</code> inside the thread to
+          archive it.
+        </p>
+        <h3>Giveaways</h3>
+        <p>
+          With Manage Messages, run <code>/giveaway create prize:Game key</code>. Members click Enter giveaway
+          once. Only the host can use <code>/giveaway draw</code> to pick a random winner. Draw within 30
+          days. Check <code>/giveaway status</code> in the same channel.
+        </p>
+        <h3>Server replies</h3>
+        <p>
+          With Manage Server, try <code>/configure set name:guide response:Welcome to {'{server}'}!</code> and
+          then <code>/guide</code>. Pick another name like <code>hours</code> and members can use{' '}
+          <code>/custom name:hours</code>. For a new slash command with its own actions, choose New feature.
+        </p>
+      </details>
       {!bot.ready && <p className="notice">Redis is offline. Connect it to save command settings.</p>}
       <div className="finder row">
         <Search />
