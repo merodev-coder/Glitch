@@ -30,7 +30,7 @@ function checkOptions(options: readonly ApplicationCommandOptionData[]) {
   }
 }
 test('every library command maps to a valid unique slash spec with ordered arguments', () => {
-  assert.equal(catalog.length, 62)
+  assert.equal(catalog.length, 88)
   assert.equal(new Set(specs.map((s) => s.name)).size, catalog.length)
   for (const spec of specs) {
     assert.equal(spec.type, ApplicationCommandType.ChatInput)

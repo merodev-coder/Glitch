@@ -1,4 +1,7 @@
 import { usageGuard } from './usage.ts'
+import { enterId, raffle, keyFor } from './bot/giveaway.ts'
+import { Feedback } from './bot/core.ts'
+import { isDisabled } from './directory.ts'
 import { channelMatches, greet } from './bot/welcome.ts'
 import { createHash } from 'node:crypto'
 import { native, dispatch, switches } from './native.ts'
@@ -144,10 +147,7 @@ export async function syncCommands(
   const existing = await guild.commands.fetch()
   if (canRestore && !managed.size && originalCommands([...existing.keys()])) {
     const original = layout(builtins).specs
-    if (
-      original.length === existing.size &&
-      original.every((spec) => existing.some((cmd) => cmd.type === spec.type && cmd.name === spec.name))
-    ) {
+    if (existing.every((cmd) => original.some((spec) => cmd.type === spec.type && cmd.name === spec.name))) {
       for (const id of existing.keys()) managed.add(id)
     }
   }
@@ -166,7 +166,8 @@ export async function syncCommands(
   const unmanaged = [...existing.values()]
     .filter((cmd) => !managed.has(cmd.id) && cmd.type === ApplicationCommandType.ChatInput)
     .map((cmd) => cmd.name)
-  const all = [...builtins, ...desired.values()]
+  // Keep server-defined names directly accessible before grouping utility commands.
+  const all = [...desired.values(), ...builtins]
   if (all.some((s) => s.type === ApplicationCommandType.ChatInput && unmanaged.includes(s.name)))
     throw new CommandConflict('A command already exists outside Glitch.')
   const plan = layout(all, unmanaged)
@@ -453,6 +454,38 @@ export function startDiscord(
     }
   })
   client.on(Events.InteractionCreate, async (event) => {
+    if (
+      event.isButton() &&
+      event.customId === enterId &&
+      event.inCachedGuild() &&
+      event.guildId === guildId &&
+      event.message.author.id === client.user?.id
+    ) {
+      if (!guard.command(event.user.id)) {
+        await event
+          .reply({ content: 'Command limit reached.', flags: MessageFlags.Ephemeral })
+          .catch(() => {})
+        return
+      }
+      try {
+        await event.deferReply({ flags: MessageFlags.Ephemeral })
+        if (!db?.isReady || isDisabled('giveaway', await switches(db, guildId).read()))
+          throw new Feedback('Giveaways are unavailable here.')
+        const result = await raffle(
+          db,
+          keyFor(guildId, event.channelId),
+          event.user.id,
+          'enter',
+          event.message.id,
+        )
+        await event.editReply({ content: result, allowedMentions: { parse: [] } })
+      } catch (e) {
+        await event
+          .editReply(e instanceof Feedback ? e.message : 'Could not enter. Please try again.')
+          .catch(() => {})
+      }
+      return
+    }
     if (
       !event.isCommand() ||
       !event.inCachedGuild() ||
