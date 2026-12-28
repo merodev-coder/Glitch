@@ -1,4 +1,5 @@
 import { usageGuard } from './usage.ts'
+import { channelMatches, greet } from './bot/welcome.ts'
 import { createHash } from 'node:crypto'
 import { native, dispatch, switches } from './native.ts'
 import { layout } from './command-layout.ts'
@@ -204,7 +205,9 @@ function destination(guild: Guild, channel?: string, current?: string) {
   const channels = guild.channels.cache
   if (channel === 'current') return current && channels.get(current)
   if (/^\d{17,20}$/.test(channel)) return channels.get(channel)
-  const matches = channels.filter((c) => c.name === channel && !c.isThread() && c.isSendable())
+  const matches = channels.filter(
+    (c) => channelMatches(guild.id, c.name, channel) && !c.isThread() && c.isSendable(),
+  )
   return matches.size === 1 ? matches.first() : undefined
 }
 
@@ -508,7 +511,13 @@ export function startDiscord(
       }
     }
   }
-  client.on(Events.GuildMemberAdd, (m) => memberEvent(m, 'join'))
+  client.on(Events.GuildMemberAdd, async (m) => {
+    if (m.guild.id !== guildId) return
+    await memberEvent(m, 'join')
+    await greet(m, getFlows(), () => guard.member(m.id)).catch(() =>
+      console.warn('Glitch HQ welcome failed. Check channel access.'),
+    )
+  })
   client.on(Events.GuildMemberRemove, (m) => memberEvent(m, 'leave'))
   client.on(Events.GuildMemberUpdate, (before, after) => {
     if (!before.partial && !before.premiumSinceTimestamp && after.premiumSinceTimestamp)
