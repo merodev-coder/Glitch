@@ -134,15 +134,18 @@ export const giveaway: Command = {
     const post = await redis.hGet(key, 'message')
     check(post, 'No giveaway here.')
     const result = await raffle(redis, key, actor, action, post)
-    await room.messages
+    const updated = await room.messages
       .edit(post, { content: result, components: [], allowedMentions: { parse: [] } })
       .catch(() => {})
     if (action === 'draw') {
       const winner = result.match(/Winner <@(\d+)> · \d+ entries$/)?.[1]
-      await room
+      const announced = await room
         .send({ content: result, allowedMentions: { parse: [], users: winner ? [winner] : [] } })
         .catch(() => {})
+      if (!announced)
+        return result + '\nWinner saved. I could not post a separate announcement. Check Send Messages.'
     }
+    if (!updated) return result + '\nThe original post could not be updated. Entries are closed.'
     return result
   },
 }
