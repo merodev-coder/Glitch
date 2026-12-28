@@ -22,6 +22,7 @@ const auth: ReturnType<typeof createAuth> = createAuth(
   () => guard.take('login'),
   () => bot.owner(),
   (id) => bot.member(id),
+  () => db,
 )
 const guild = process.env.DISCORD_GUILD_ID?.trim() || 'local'
 if (
@@ -135,7 +136,6 @@ const server = createServer(async (req, res) => {
     if (!guard.allow('auth', 16)) return limited()
   }
   if (url.startsWith('/api/') && !guard.allow('api', 120)) return limited()
-  const user = auth.session(req)
   const state = async () =>
     json(200, {
       ...store,
@@ -144,6 +144,9 @@ const server = createServer(async (req, res) => {
     })
   try {
     if (await auth.handle(req, res)) return
+    const identity = url.startsWith('/api/') ? await auth.resolve(req).catch(() => null) : undefined
+    if (identity === null) return json(503, 'Session temporarily unavailable. Please retry.')
+    const user = identity?.session ?? { configured: false, authenticated: false, owner: false, id: undefined }
     if (url === '/api/session' && req.method === 'GET') return json(200, user)
     if (url === '/api/rewards') {
       if (!user.owner && !user.authenticated) return json(401, 'Sign in to view rewards.')
@@ -178,13 +181,13 @@ const server = createServer(async (req, res) => {
       try {
         return json(
           200,
-          await rewards(db, guild, user, auth.email(req), page, action, () => guard.take('email')),
+          await rewards(db, guild, user, identity?.email, page, action, () => guard.take('email')),
         )
       } catch (e) {
         return json(400, rewardError(e))
       }
     }
-    if (url.startsWith('/api/') && !auth.allowed(req)) return json(403, 'Owner sign-in required.')
+    if (url.startsWith('/api/') && !user.owner) return json(403, 'Owner sign-in required.')
     if (url === '/api/workspace' && (!guard.allow('workspace', 40) || !guard.take('workspace')))
       return limited()
     if (req.method === 'GET') {

@@ -14,7 +14,7 @@ import { onRequest as api } from './functions/api/[[path]].js'
 const backend = 'https://glitch-co2x.onrender.com'
 const origin = 'https://example.pages.dev'
 const env = { RENDER: 'true', RENDER_EXTERNAL_URL: backend, PUBLIC_ORIGIN: origin }
-test('Render binds publicly without enabling the offline owner or trusting arbitrary hosts', () => {
+test('Render binds publicly without enabling the offline owner or trusting arbitrary hosts', async () => {
   const site = deployment(10000, env)
   assert.equal(site.bind, '0.0.0.0')
   assert.equal(site.accepts(new URL(backend).host, origin), true)
@@ -27,7 +27,7 @@ test('Render binds publicly without enabling the offline owner or trusting arbit
   assert.equal(deployment(10000, { RENDER_EXTERNAL_URL: fork }).origin, fork)
   assert.throws(() => deployment(10000, { NODE_ENV: 'production' }))
   assert.throws(() => deployment(10000, { PUBLIC_ORIGIN: 'http://example.com' }))
-  assert.equal(createAuth(10000, env).session({ headers: {} }).owner, false)
+  assert.equal((await createAuth(10000, env).resolve({ headers: {} })).session.owner, false)
 })
 test('Discord callback and secure host-only cookies use the public website', async () => {
   const auth = createAuth(10000, {

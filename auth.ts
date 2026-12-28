@@ -1,6 +1,7 @@
 import { deployment } from './deployment.ts'
 import { createHash, randomBytes } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import type { RedisClientType } from 'redis'
 
 export type Session = {
   configured: boolean
@@ -13,6 +14,8 @@ export type Session = {
 
 type Account = { id: string; login: string; email?: string }
 type Ticket = { expires: number }
+const lifetime = 30 * 86400
+type SavedLogin = Ticket & Account & { checked: number }
 type Identity = {
   provider: string
   id: string
@@ -49,6 +52,7 @@ export function createAuth(
   reserveLogin = () => true,
   serverOwner?: () => string | undefined,
   isMember?: (id: string) => Promise<boolean>,
+  cache?: () => RedisClientType | null,
 ) {
   const { origin, hosted, accepts } = deployment(port, env)
   const callback = '/auth/discord/callback'
@@ -62,28 +66,53 @@ export function createAuth(
   const local = !hosted && !url && !key && !owner && !env.DISCORD_TOKEN?.trim()
   const endpoint = url + '/auth/v1'
   const transactions = new Map<string, Ticket & { verifier: string }>()
-  const sessions = new Map<string, Ticket & Account>()
+  const sessions = new Map<string, SavedLogin>()
+  const scope = [origin, url, env.DISCORD_GUILD_ID, owner].join('|')
+  const sessionKey = (token: string) =>
+    'glitch:session:' +
+    createHash('sha256')
+      .update(scope + '|' + token)
+      .digest('hex')
   const sid = hosted ? '__Host-glitch_session' : 'glitch_session_' + port
   const flow = hosted ? '__Host-glitch_oauth' : 'glitch_oauth_' + port
 
-  function account(req: IncomingMessage) {
-    const token = cookie(req, sid)
-    const record = sessions.get(token)
-    if (record && record.expires > Date.now()) return record
-    sessions.delete(token)
+  async function revoke(token: string) {
+    if (!/^[\w-]{43}$/.test(token)) return
+    const db = cache?.()
+    if (db) await db.del(sessionKey(token))
+    else sessions.delete(token)
   }
-  function session(req: IncomingMessage): Session {
-    const user = account(req)
-    return user
+  async function account(token: string) {
+    if (!configured || !/^[\w-]{43}$/.test(token)) return
+    const db = cache?.()
+    const key = sessionKey(token)
+    const record: SavedLogin | null | undefined = db
+      ? JSON.parse((await db.get(key)) ?? 'null')
+      : sessions.get(token)
+    if (!record || !(record.expires > Date.now()) || !numericID.test(record.id)) return
+    // Recheck membership without extending the session or recreating a revoked key.
+    if (isMember && Date.now() - record.checked >= 3600000) {
+      if (!(await isMember(record.id))) throw new Error('Cannot verify membership')
+      record.checked = Date.now()
+      if (db && !(await db.set(key, JSON.stringify(record), { XX: true, KEEPTTL: true }))) return
+    }
+    return record
+  }
+  async function resolve(req: IncomingMessage) {
+    const user = await account(cookie(req, sid))
+    const currentOwner = owner || serverOwner?.()
+    if (user && !currentOwner) throw new Error('Discord still connecting')
+    const session: Session = user
       ? {
           configured,
           authenticated: true,
           provider: 'discord',
-          owner: user.id === (owner || serverOwner?.()),
+          owner: user.id === currentOwner,
           id: user.id,
           login: user.login,
         }
       : { configured, authenticated: false, owner: local }
+    return { session, email: user?.email }
   }
 
   async function exchange(code: string, verifier: string) {
@@ -134,9 +163,9 @@ export function createAuth(
           : undefined
       const ttl = Number.isSafeInteger(token.expires_in) ? Math.min(3600, token.expires_in) : 3600
       if (ttl <= 0) throw new Error('Expired sign-in')
-      return { id, login, email, ttl }
+      return { id, login, email }
     } finally {
-      // Only our short-lived local session is needed. Retire the refresh grant
+      // Only the Glitch session is needed. Retire the refresh grant
       // for this exchange only, without signing out the user's other devices.
       void request(endpoint + '/logout?scope=local', {
         method: 'POST',
@@ -178,7 +207,11 @@ export function createAuth(
       return finish(403)
     if (path === '/auth/logout') {
       if (req.method !== 'POST' || req.headers.origin !== origin) return finish(403)
-      sessions.delete(cookie(req, sid))
+      try {
+        await revoke(cookie(req, sid))
+      } catch {
+        return finish(503)
+      }
       transactions.delete(cookie(req, flow))
       set(sid, '', 0)
       set(flow, '', 0)
@@ -229,11 +262,14 @@ export function createAuth(
         codes[0].length > 1024
       )
         return failed()
-      const { id, login, email, ttl } = await exchange(codes[0], pending.verifier)
+      const profile = await exchange(codes[0], pending.verifier)
       const token = nonce()
-      sessions.delete(cookie(req, sid))
-      remember(sessions, token, { id, login, email, expires: expiresIn(ttl) })
-      set(sid, token, ttl)
+      await revoke(cookie(req, sid))
+      const record = { ...profile, checked: Date.now(), expires: expiresIn(lifetime) }
+      const db = cache?.()
+      if (db) await db.set(sessionKey(token), JSON.stringify(record), { EX: lifetime })
+      else remember(sessions, token, record)
+      set(sid, token, lifetime)
       return finish(303, '/#dashboard')
     } catch {
       return failed()
@@ -242,8 +278,6 @@ export function createAuth(
   return {
     configured,
     handle,
-    session,
-    allowed: (req: IncomingMessage) => session(req).owner,
-    email: (req: IncomingMessage) => account(req)?.email,
+    resolve,
   }
 }

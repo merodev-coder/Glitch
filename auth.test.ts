@@ -26,6 +26,7 @@ async function route(auth: ReturnType<typeof createAuth>, req: IncomingMessage) 
   const cookies = Array.isArray(header) ? header : header ? [String(header)] : []
   for (const line of cookies) assert.match(line, /HttpOnly; SameSite=Lax;/)
   return {
+    cookies,
     location: res.getHeader('Location') as string,
     status: res.statusCode,
     cookie: cookies.at(-1)?.split(';')[0] || '',
@@ -33,7 +34,13 @@ async function route(auth: ReturnType<typeof createAuth>, req: IncomingMessage) 
 }
 const callback = '/auth/discord/callback?code=one-time'
 
-function fixture(discordID = '42', verified = true, tokenID = discordID, member = true) {
+function fixture(
+  discordID = '42',
+  verified = true,
+  tokenID = discordID,
+  member = true,
+  cache?: Parameters<typeof createAuth>[6],
+) {
   const calls: string[] = []
   let challenge = ''
   const stub: typeof fetch = async (input, init) => {
@@ -70,7 +77,7 @@ function fixture(discordID = '42', verified = true, tokenID = discordID, member 
       ],
     })
   }
-  const auth = createAuth(4173, env, stub, undefined, undefined, async () => member)
+  const auth = createAuth(4173, env, stub, undefined, undefined, async () => member, cache)
   async function begin() {
     const { location, cookie } = await route(auth, request('/auth/discord'))
     const redirect = new URL(location)
@@ -85,9 +92,9 @@ function fixture(discordID = '42', verified = true, tokenID = discordID, member 
   return { auth, calls, begin }
 }
 
-test('local demo closes on partial OAuth configuration or a live Discord token', () => {
+test('local demo closes on partial OAuth configuration or a live Discord token', async () => {
   const req = request('/')
-  assert.deepEqual(createAuth(4173, {}).session(req), {
+  assert.deepEqual((await createAuth(4173, {}).resolve(req)).session, {
     configured: false,
     authenticated: false,
     owner: true,
@@ -101,7 +108,7 @@ test('local demo closes on partial OAuth configuration or a live Discord token',
   ]) {
     const auth = createAuth(4173, settings)
     assert.equal(auth.configured, false)
-    assert.equal(auth.allowed(req), false)
+    assert.equal((await auth.resolve(req)).session.owner, false)
   }
 })
 
@@ -115,7 +122,7 @@ test('Supabase PKCE is browser-bound, short lived, and consumed once', async (t)
   assert.deepEqual(calls, ['/token?grant_type=pkce', '/user', '/logout?scope=local'])
   assert.equal((await route(auth, request(callback, state))).location, '/#auth-error')
   const signed = request('/', login.cookie)
-  assert.deepEqual(auth.session(signed), {
+  assert.deepEqual((await auth.resolve(signed)).session, {
     configured: true,
     authenticated: true,
     owner: true,
@@ -123,10 +130,10 @@ test('Supabase PKCE is browser-bound, short lived, and consumed once', async (t)
     provider: 'discord',
     id: '42',
   })
-  assert.equal(auth.email(signed), 'ada@example.invalid')
+  assert.equal((await auth.resolve(signed)).email, 'ada@example.invalid')
   const expired = await begin()
   t.mock.method(Date, 'now', () => Number.MAX_SAFE_INTEGER)
-  assert.equal(auth.allowed(signed), false)
+  assert.equal((await auth.resolve(signed)).session.owner, false)
   assert.equal((await route(auth, request(callback, expired))).location, '/#auth-error')
   assert.equal(calls.length, 3)
 })
@@ -135,10 +142,10 @@ test('non-owner Discord identity cannot claim admin rights via metadata', async 
   const { auth, begin } = fixture('15', false)
   const login = await route(auth, request(callback, await begin()))
   const req = request('/', login.cookie)
-  assert.equal(auth.session(req).authenticated, true)
-  assert.equal(auth.session(req).id, '15')
-  assert.equal(auth.allowed(req), false)
-  assert.equal(auth.email(req), undefined)
+  assert.equal((await auth.resolve(req)).session.authenticated, true)
+  assert.equal((await auth.resolve(req)).session.id, '15')
+  assert.equal((await auth.resolve(req)).session.owner, false)
+  assert.equal((await auth.resolve(req)).email, undefined)
 })
 
 test('session renewal replaces the old cookie and logout is same-origin POST only', async () => {
@@ -146,17 +153,17 @@ test('session renewal replaces the old cookie and logout is same-origin POST onl
   const first = await route(auth, request(callback, await begin()))
   const second = await route(auth, request(callback, (await begin()) + '; ' + first.cookie))
   assert.notEqual(first.cookie, second.cookie)
-  assert.equal(auth.allowed(request('/', first.cookie)), false)
+  assert.equal((await auth.resolve(request('/', first.cookie))).session.owner, false)
   const signed = request('/', second.cookie)
   for (const req of [
     request('/auth/logout', second.cookie),
     request('/auth/logout', second.cookie, 'POST', 'https://example.org'),
   ]) {
     assert.equal((await route(auth, req)).status, 403)
-    assert.equal(auth.allowed(signed), true)
+    assert.equal((await auth.resolve(signed)).session.owner, true)
   }
   assert.equal((await route(auth, request('/auth/logout', second.cookie, 'POST', origin))).status, 204)
-  assert.equal(auth.allowed(signed), false)
+  assert.equal((await auth.resolve(signed)).session.owner, false)
 })
 
 test('missing provider identity or failed exchange cannot authenticate', async () => {
@@ -194,6 +201,43 @@ test('login requires matching Discord identity and membership', async () => {
   for (const { auth, begin } of [fixture('42', true, '20'), fixture('42', true, '42', false)]) {
     const result = await route(auth, request(callback, await begin()))
     assert.equal(result.location, '/#auth-error')
-    assert.equal(auth.allowed(request('/', result.cookie)), false)
+    assert.equal((await auth.resolve(request('/', result.cookie))).session.owner, false)
   }
 })
+
+test(
+  'saved cookie survives a restart, rechecks membership and is revoked across instances',
+  { skip: !process.env.REDIS_TEST_URL },
+  async (t) => {
+    const url = process.env.REDIS_TEST_URL!
+    assert.equal(new URL(url).hostname, '127.0.0.1')
+    const { createClient } = await import('redis')
+    const db: import('redis').RedisClientType = createClient({ url, socket: { reconnectStrategy: false } })
+    await db.connect()
+    t.after(() => db.destroy())
+    const start = (member = true) => fixture('42', true, '42', member, () => db).auth
+    const { auth, begin } = fixture('42', true, '42', true, () => db)
+    const signed = await route(auth, request(callback, await begin()))
+    assert.match(signed.cookies.at(-1)!, /Max-Age=2592000/)
+    const reopen = () => request('/api/session', signed.cookie)
+    const initial = Date.now()
+    let now = initial + 5 * 60000
+    t.mock.method(Date, 'now', () => now)
+    const restarted = start()
+    assert.equal((await restarted.resolve(reopen())).session.owner, true)
+    assert.equal(
+      (await restarted.resolve(request('/', signed.cookie + 'x'))).session.authenticated,
+      false,
+    )
+    now = initial + 2 * 3600000
+    await assert.rejects(start(false).resolve(reopen()), /membership/)
+    assert.equal((await restarted.resolve(reopen())).session.authenticated, true)
+    now = initial + 31 * 86400000
+    assert.equal((await restarted.resolve(reopen())).session.authenticated, false)
+    now = initial + 3 * 3600000
+    const end = await route(restarted, request('/auth/logout', signed.cookie, 'POST', origin))
+    assert.equal(end.status, 204)
+    assert.ok(end.cookies.some((c) => c.includes('glitch_session_') && c.includes('Max-Age=0')))
+    assert.equal((await auth.resolve(reopen())).session.authenticated, false)
+  },
+)
