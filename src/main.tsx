@@ -16,10 +16,6 @@ import './rewards.css'
 function onTheme(id: string) {
   document.documentElement.dataset.theme = id
 }
-async function logout() {
-  const res = await fetch('/auth/logout', { method: 'POST' })
-  if (res.ok) location.replace('/')
-}
 const Dashboard = lazy(() => import('./Dashboard'))
 const Builder = lazy(() => import('./Builder'))
 
@@ -33,6 +29,15 @@ function App() {
   const [offline, setOffline] = useState(false)
   const [pending, setPending] = useState(true)
   const [info, explain] = useState(['#auth-error', '#discord-setup'].includes(location.hash))
+  async function logout() {
+    try {
+      const res = await fetch('/auth/logout', { method: 'POST' })
+      if (!res.ok) throw new Error()
+      location.replace('/')
+    } catch {
+      report('Could not log out. Please try again before leaving this device.')
+    }
+  }
   async function refresh() {
     const next = await workspace()
     load(next)
@@ -40,10 +45,17 @@ function App() {
   }
   useEffect(() => {
     async function init() {
-      const res = await fetch('/api/session')
+      let res = await fetch('/api/session', { cache: 'no-store' })
+      for (const delay of [800, 1800, 3500]) {
+        if (res.status !== 503) break
+        await new Promise((done) => setTimeout(done, delay))
+        res = await fetch('/api/session', { cache: 'no-store' })
+      }
       if (!res.ok) throw new Error()
       const me: Session = await res.json()
+      session(me)
       if (me.owner) await refresh()
+      setPending(false)
       if (me.authenticated || me.owner) {
         if (location.hash === '#dashboard') {
           navigate(me.owner ? 'home' : 'rewards')
@@ -61,7 +73,6 @@ function App() {
         )
         if (response.ok) onTheme((await response.json()).profile.theme)
       }
-      session(me)
     }
     init()
       .catch(() => {
@@ -76,10 +87,12 @@ function App() {
       history.replaceState(null, '', location.pathname + location.search)
   }
   function signIn() {
-    if (pending || user.configured) location.assign('/auth/discord')
+    if (pending) return
+    if (user.configured) location.assign('/auth/discord')
     else explain(true)
   }
   function open(next: Page, flow?: Flow) {
+    if (pending && next !== 'site') return
     if (next !== 'site' && !user?.owner) {
       if (!user?.authenticated) return signIn()
       next = 'rewards'
@@ -112,6 +125,7 @@ function App() {
         <Landing
           open={open}
           invite={data?.bot.invite}
+          pending={pending}
           login={user.login}
           signIn={signIn}
           signedOut={!user.owner && !user.authenticated}
@@ -126,7 +140,7 @@ function App() {
                 Open Discord ↗
               </a>
               <button className="btn" onClick={logout}>
-                Sign out
+                Log out
               </button>
             </header>
             <main>

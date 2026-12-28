@@ -18,6 +18,7 @@ type LandingProps = {
   invite?: string
   login?: string
   signIn: () => void
+  pending: boolean
   signedOut: boolean
 }
 
@@ -96,7 +97,7 @@ function SuggestionDemo() {
   )
 }
 
-export default function Landing({ open, invite, login, signIn, signedOut }: LandingProps) {
+export default function Landing({ open, invite, login, signIn, signedOut, pending }: LandingProps) {
   const [off, motion] = useState(
     () =>
       localStorage.getItem('glitch-motion') === 'off' ||
@@ -167,11 +168,11 @@ export default function Landing({ open, invite, login, signIn, signedOut }: Land
           <button onClick={() => visit('lp-build')}>Workflows</button>
           <button onClick={() => visit('lp-faq')}>FAQ</button>
         </nav>
-        <button className="lp-shortcut" onClick={login ? () => open('home') : signIn}>
+        <button className="lp-shortcut" disabled={pending} onClick={login ? () => open('home') : signIn}>
           <svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <path d="M20.3 4.4A19 19 0 0 0 15.6 3l-.6 1.3a17 17 0 0 0-6 0L8.4 3a19 19 0 0 0-4.7 1.4C.8 8.6.1 12.6.5 16.6a19 19 0 0 0 5.9 3l1.2-2-1.9-.9.5-.4a13 13 0 0 0 11.6 0l.5.4-1.9.9 1.2 2a19 19 0 0 0 5.9-3c.4-4-.3-8-3.2-12.2ZM8.2 14.5c-2.6 0-2.6-4.6 0-4.6s2.6 4.6 0 4.6Zm7.6 0c-2.6 0-2.6-4.6 0-4.6s2.6 4.6 0 4.6Z" />
           </svg>
-          {login ? 'Dashboard' : 'Sign in with Discord'}
+          {pending ? 'Checking session…' : login ? 'Dashboard' : 'Sign in with Discord'}
         </button>
       </header>
       <main>

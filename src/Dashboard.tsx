@@ -165,7 +165,7 @@ export default function Dashboard({ page, data, open, update, refresh, onTheme, 
         <div className="grow" />
         {signOut && (
           <button className="btn" onClick={signOut}>
-            Sign out
+            Log out
           </button>
         )}
         {signOut && (
