@@ -173,7 +173,7 @@ export function advance(r: Race, track: Track, dt: number, gas: number, turn: nu
   }
   const future = track.bend(r.bot + 18)
   const pace = 34 + track.index * 1.7 - Math.abs(future) * 12
-  r.cpuSpeed += Math.min(dt * 12, Math.max(-dt * 19, pace - r.cpuSpeed))
+  r.cpuSpeed += Math.min(dt * (r.bot < 40 ? 17 : 12), Math.max(-dt * 19, pace - r.cpuSpeed))
   r.cpuSide +=
     ((Math.abs(r.bot - r.meters) < 9
       ? r.side < 0

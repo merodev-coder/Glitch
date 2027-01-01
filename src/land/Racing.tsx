@@ -26,10 +26,11 @@ export function Racing({ p, exit }: { p: Preferences; exit: () => void }) {
       powerPreference: 'high-performance',
     })
     const scene = new T.Scene(),
-      cam = new T.PerspectiveCamera(65, 1, 0.1, 550)
+      cam = new T.PerspectiveCamera(65, 1, 0.1, 1800)
     const course = makeTrack(index),
       cars = buildRace(scene, course),
       state = raceState()
+    if (!run) scene.fog = null
     const timer = framePacer()
     let id = 0,
       last = 0,
@@ -94,12 +95,12 @@ export function Racing({ p, exit }: { p: Preferences; exit: () => void }) {
       })
       if (!run) {
         const a = p.motion ? t * 0.00011 : 0
-        cam.position.set(275 * Math.sin(a), cam.aspect < 1 ? 480 / cam.aspect : 310, 275 * Math.cos(a))
-        cam.lookAt(0, 0, 0)
+        cam.position.set(246 * Math.sin(a), Math.max(235, 330 / cam.aspect), 246 * Math.cos(a))
+        cam.lookAt(0, -76 / Math.min(1, cam.aspect), 0)
       } else {
-        const back = cam.aspect < 1 ? 10 : 7.6
+        const back = cam.aspect < 1 ? 12 : 9.8
         cam.position.copy(cars[0].position).addScaledVector(here.dir, -back)
-        cam.position.y += 4.25
+        cam.position.y += 4.7
         const aim = course.at(state.meters + 9)
         cam.lookAt(
           aim.position.addScaledVector(aim.right, state.side * 0.76).add(new T.Vector3(0, 1, 0)),
