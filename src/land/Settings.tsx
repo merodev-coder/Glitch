@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 export const defaults = {
+  camera:'Third person',
+  sensitivity:50,
   resolution: 100,
   fps: 60,
   shadows: true,
@@ -156,6 +158,8 @@ export function Settings({
                 </button>
               ))}
             </div>
+            {row('camera','Camera',['Third person','First person'])}
+            {row('sensitivity','Look speed',undefined,10)}
             {row('resolution', 'Resolution', undefined, 40)}
             {row('fps', 'Frame limit', [30, 60, 120])}
             {row('shadows', 'Avatar shadows')}
@@ -164,7 +168,7 @@ export function Settings({
             {row('counter', 'FPS counter')}
           </>,
           <>
-            <p>Click a binding and press a letter. Arrow keys also move. Esc closes panels.</p>
+            <p>Click a binding and press a letter. Drag to look. V switches view. Shift sprints. Space jumps. E enters a venue. Esc closes panels.</p>
             {['Move up', 'Left', 'Down', 'Right', 'Mute'].map((x, i) => (
               <div key={x} className="gl-row">
                 <strong>{x}</strong>
