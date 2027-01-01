@@ -125,8 +125,9 @@ export default function Land() {
     } catch {}
     function key(e: KeyboardEvent) {
       if (e.key === 'Escape') open('')
-      if (!(e.target instanceof HTMLInputElement) && e.key.toLowerCase() === p.keys[4] && !e.repeat)
-        mute((v) => !v)
+      if (e.target instanceof HTMLInputElement || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return
+      if (e.key.toLowerCase() === 'm') open((panel) => (panel === 'Travel' ? '' : panel || 'Travel'))
+      if (e.key.toLowerCase() === p.keys[4]) mute((v) => !v)
     }
     window.addEventListener('keydown', key)
     let i = 0

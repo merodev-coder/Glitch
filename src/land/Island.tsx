@@ -60,7 +60,9 @@ export function Island(props: Props) {
     }
     let yaw = 0,
       pitch = 0.235,
-      zoom = 7,
+      zoom = 0,
+      scale = 1,
+      fastWindows = 0,
       dy = 0,
       height = 0,
       frame = 0,
@@ -93,24 +95,44 @@ export function Island(props: Props) {
     }
     const detachLook = attachLook(c, () => live.current.paused, look)
     c.onwheel = (e) => {
-      zoom = clamp(zoom + e.deltaY * 0.008, 3, 14)
+      const base = live.current.p.distance
+      zoom = clamp(zoom + e.deltaY * 0.008, 4 - base, 22 - base)
+    }
+    // Camera rays sample many points per frame. Only check blockers in the current tile.
+    const cells = new Map<number, typeof city.obstacles>()
+    const tile = (n: number) => Math.floor(n / 12)
+    for (const o of city.obstacles) {
+      for (let x = tile(o.x - o.w); x <= tile(o.x + o.w); x++)
+        for (let z = tile(o.z - o.d); z <= tile(o.z + o.d); z++) {
+          const id = x * 128 + z
+          if (!cells.has(id)) cells.set(id, [])
+          cells.get(id)!.push(o)
+        }
     }
     function blocked(x: number, z: number) {
-      return city.obstacles.some((o) => Math.abs(x - o.x) < o.w && Math.abs(z - o.z) < o.d)
+      const local = cells.get(tile(x) * 128 + tile(z))
+      if (local)
+        for (const o of local) if (Math.abs(x - o.x) < o.w && Math.abs(z - o.z) < o.d) return true
+      return false
     }
     function draw(t: number) {
       frame = requestAnimationFrame(draw)
       const { p, paused, me, players, measure } = live.current
-      if (t - prev < 1000 / p.fps - 2.5) return
+      if (document.hidden || (p.fps && t - prev < 1000 / p.fps - 2.5)) return
       const dt = Math.min(0.08, (t - (prev || t)) / 1000)
       prev = t
       if (paused) {
         reset()
         if (document.pointerLockElement === c) document.exitPointerLock()
       }
+      if (!p.autoScale) scale = 1
+      if (cam.fov !== p.fov) {
+        cam.fov = p.fov
+        cam.updateProjectionMatrix()
+      }
       const w = c.clientWidth,
         h = c.clientHeight,
-        dpr = (Math.min(1.5, devicePixelRatio) * p.resolution) / 100
+        dpr = (Math.min(1.5, devicePixelRatio) * Math.max(40, p.resolution * scale)) / 100
       if (c.width !== Math.floor(w * dpr) || c.height !== Math.floor(h * dpr)) {
         renderer.setSize(Math.floor(w * dpr), Math.floor(h * dpr), false)
         cam.aspect = w / h
@@ -152,7 +174,7 @@ export function Island(props: Props) {
       }
       const behindX = Math.sin(yaw) * Math.cos(pitch),
         behindZ = Math.cos(yaw) * Math.cos(pitch)
-      let back = first ? 0 : zoom + (w < h ? 2 : 0)
+      let back = first ? 0 : clamp(p.distance + zoom, 4, 22) + (w < h ? 2 : 0)
       for (let f = 0.3; f < back; f += 0.28)
         if (blocked(pos.x + behindX * f, pos.y + behindZ * f)) {
           back = Math.max(0.2, f - 0.35)
@@ -160,7 +182,7 @@ export function Island(props: Props) {
         }
       cam.position.set(
         pos.x + behindX * back,
-        2.42 + height + Math.sin(pitch) * back,
+        (first ? 2.42 : 1.65) + height + Math.sin(pitch) * back,
         pos.y + behindZ * back,
       )
       cam.rotation.set(-pitch, yaw, 0, 'YXZ')
@@ -236,6 +258,15 @@ export function Island(props: Props) {
       frames++
       if (t - epoch > 1000) {
         measure(c.width + ' × ' + c.height + ' · ' + Math.round((frames * 1000) / (t - epoch)) + ' FPS')
+        if (p.autoScale && t - epoch < 1600 && !paused) {
+          const ratio = (frames * 1000) / (t - epoch) / Math.min(60, p.fps || 60)
+          fastWindows = ratio > 0.96 ? fastWindows + 1 : 0
+          if (ratio < 0.8) scale = Math.max(0.55, scale - 0.1)
+          if (fastWindows >= 4) {
+            scale = Math.min(1, scale + 0.05)
+            fastWindows = 0
+          }
+        }
         frames = 0
         epoch = t
       }

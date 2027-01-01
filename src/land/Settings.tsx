@@ -3,7 +3,10 @@ export const defaults = {
   camera: 'Third person',
   sensitivity: 50,
   resolution: 100,
-  fps: 60,
+  fps: 0,
+  autoScale: true,
+  fov: 69,
+  distance: 12,
   shadows: true,
   motion: true,
   tags: true,
@@ -19,12 +22,18 @@ export const defaults = {
   assist: false,
   vibrate: false,
   contrast: false,
-  keys: ['w', 'a', 's', 'd', 'm'],
+  keys: ['w', 'a', 's', 'd', 'n'],
 }
 export type Preferences = typeof defaults
 export function readPrefs() {
   try {
-    return { ...defaults, ...JSON.parse(localStorage.landPrefs || '{}') } as Preferences
+    const prefs = { ...defaults, ...JSON.parse(localStorage.landPrefs || '{}') } as Preferences
+    if (!Array.isArray(prefs.keys) || prefs.keys.length !== 5) prefs.keys = defaults.keys.slice()
+    if (prefs.keys.includes('m'))
+      prefs.keys[prefs.keys.indexOf('m')] = ['n', 'b', 'k', 'j', 'l'].find(
+        (key) => !prefs.keys.includes(key),
+      )!
+    return prefs
   } catch {
     return defaults
   }
@@ -73,7 +82,7 @@ export function Settings({
     function key(e: KeyboardEvent) {
       e.preventDefault()
       e.stopPropagation()
-      if (e.key.length === 1) {
+      if (e.key.length === 1 && !['m', 'e', 'v', ' '].includes(e.key.toLowerCase())) {
         const keys = p.keys.slice(),
           k = e.key.toLowerCase(),
           old = keys.indexOf(k)
@@ -95,7 +104,7 @@ export function Settings({
         {options ? (
           options.map((o) => (
             <button key={o} aria-pressed={o === v} onClick={() => update(o)}>
-              {o}
+              {k === 'fps' && o === 0 ? 'Max' : o}
             </button>
           ))
         ) : typeof v === 'boolean' ? (
@@ -113,7 +122,7 @@ export function Settings({
               onChange={(e) => update(+e.target.value)}
             />
             {v}
-            {k === 'size' ? 'px' : '%'}
+            {k === 'size' ? 'px' : k === 'fov' ? '°' : k === 'distance' ? ' m' : '%'}
           </>
         )}
       </div>
@@ -141,15 +150,16 @@ export function Settings({
             <p>{stats} · island renderer</p>
             <div className="gl-row">
               <strong>Quality</strong>
-              {['Battery saver', 'Balanced', 'High'].map((x, i) => (
+              {['Battery saver', 'Balanced', 'High', 'Ultimate FPS'].map((x, i) => (
                 <button
                   key={x}
                   onClick={() =>
                     set({
                       ...p,
-                      resolution: [50, 80, 100][i],
-                      fps: [30, 60, 120][i],
-                      shadows: i > 0,
+                      resolution: [50, 80, 100, 85][i],
+                      fps: [30, 60, 120, 0][i],
+                      autoScale: i === 3,
+                      shadows: i === 1 || i === 2,
                       motion: i > 0,
                     })
                   }
@@ -159,10 +169,17 @@ export function Settings({
               ))}
             </div>
             {row('camera', 'Camera', ['Third person', 'First person'])}
+            {row('fov', 'Field of view', undefined, 55, 95)}
+            {row('distance', 'Chase distance', undefined, 6, 19)}
             {row('sensitivity', 'Look speed', undefined, 10)}
             {row('resolution', 'Resolution', undefined, 40)}
-            {row('fps', 'Frame limit', [30, 60, 120])}
-            {row('shadows', 'Avatar shadows')}
+            {row('fps', 'Frame limit', [30, 60, 120, 0])}
+            {row('autoScale', 'Dynamic resolution')}
+            <p>
+              Max follows your display. Dynamic resolution lowers the 3D detail when frame times rise.
+              The map and menus stay sharp.
+            </p>
+            {row('shadows', 'Shadows')}
             {row('motion', 'Particles & motion')}
             {row('tags', 'Name tags')}
             {row('counter', 'FPS counter')}
@@ -170,8 +187,9 @@ export function Settings({
           <>
             <p>
               Move your mouse or swipe to look. Click the world for continuous turning. Esc releases the
-              cursor or closes a panel. Click the world to resume. V switches view. Shift sprints. Space
-              jumps. E enters a venue. To rebind a key, click its letter and press another.
+              cursor or closes a panel. Click the world to resume. V switches view. M toggles the island
+              map. Shift sprints. Space jumps. E enters a venue. To rebind a key, click its letter and
+              press another.
             </p>
             {['Move up', 'Left', 'Down', 'Right', 'Mute'].map((x, i) => (
               <div key={x} className="gl-row">

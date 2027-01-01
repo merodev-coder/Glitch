@@ -219,7 +219,7 @@ export function Arcade({ game, p }: { game: string; p: Preferences }) {
     }
     function draw(t: number) {
       if (!over) frame = requestAnimationFrame(draw)
-      if (last && t - last < 1000 / p.fps - 1) return
+      if (p.fps && last && t - last < 1000 / p.fps - 1) return
       const dt = Math.min(0.05, (t - (last || t)) / 1000)
       last = t
       if (started) time += dt
