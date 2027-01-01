@@ -582,3 +582,25 @@
     transform-origin: bottom left;
   }
 }
+
+.gl-link {
+  border-block: 1px solid #bcbdb8;
+  padding: 18px 0;
+}
+.gl-link .gl-row {
+  border: 0;
+  padding: 0;
+}
+.gl-link input {
+  font: inherit;
+  min-width: 180px;
+  flex: 1;
+  background: #fff;
+  color: #101114;
+  border: 1px solid #bcbdb8;
+  padding: 10px;
+  border-radius: 5px;
+}
+.gl-link [role='alert'] {
+  color: #922514;
+}

@@ -1,0 +1,95 @@
+// Run after npm run build. Intercept Discord and API calls so no live accounts are needed.
+import assert from 'node:assert/strict'
+import { chromium } from 'playwright'
+import { preview } from 'vite'
+const server = await preview({ preview: { host: '127.0.0.1', port: 42848, strictPort: true } })
+const local = 'http://127.0.0.1:42848'
+const browser = await chromium.launch({ channel: 'chrome' })
+try {
+  const page = await browser.newPage({ viewport: { width: 1152, height: 680 } })
+  page.setDefaultTimeout(18000)
+  const errors = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  const snapshot = (token) => ({
+    token,
+    count: 1,
+    players: [],
+    wallet: { points: 24, bonus: 0, items: [], look: {} },
+    me: { id: '42', name: 'Tester', x: 0, y: 24, game: '', look: {} },
+  })
+  let checks = 0
+  await page.route('**/api/session', (r) => {
+    if (++checks === 1) return r.abort()
+    if (checks === 2) return r.fulfill({ status: 503, body: '{}' })
+    return r.fulfill({
+      json: { authenticated: true, configured: true, owner: false, login: 'Tester', id: '42' },
+    })
+  })
+  await page.route('**/api/rewards', (r) => r.fulfill({ json: { profile: { theme: 'base' } } }))
+  await page.goto(local)
+  await page.locator('.lp-shortcut').filter({ hasText: 'Dashboard' }).waitFor()
+  assert.equal(checks, 3)
+  console.log('Saved login recovered')
+  let resumed = false,
+    handshake = false,
+    paired = false
+  await page.route('**/api/land', (r) => {
+    const body = r.request().postDataJSON()
+    if (body.activity) {
+      handshake = true
+      return r.fulfill({ json: { oauth: false } })
+    }
+    if (body.pass === 'ABC123ABC123') paired = true
+    if (body.join && body.resume === '42' && body.token === 'initial') resumed = true
+    if (!body.join && body.token === 'initial') return r.fulfill({ status: 401, body: '{}' })
+    return r.fulfill({ json: snapshot(paired ? 'linked' : resumed ? 'restored' : 'initial') })
+  })
+  await page.goto(local + '/?land')
+  await page.waitForRequest(
+    (req) => req.url().endsWith('/api/land') && req.postDataJSON()?.token === 'restored',
+  )
+  assert.ok(resumed)
+  console.log('Rejoined after game expiry')
+  const map = () => page.locator('.gl-map canvas').evaluate((c) => c.toDataURL())
+  for (const mode of ['Third', 'First']) {
+    await page.getByText(mode + ' person · V').waitFor()
+    const before = await map()
+    await page.mouse.move(430, 320)
+    await page.mouse.move(mode === 'First' ? 300 : 670, 330, { steps: 4 })
+    await page.waitForTimeout(500)
+    assert.ok(before !== (await map()), mode + ' person mouse look')
+    await page.keyboard.press('v')
+  }
+  await page.keyboard.press('Escape')
+  const stopped = await map()
+  await page.mouse.move(350, 330, { steps: 3 })
+  await page.waitForTimeout(500)
+  assert.ok(stopped === (await map()))
+  console.log('Both camera views and Escape passed')
+  const proxy = 'https://1586425762645549191.discordsays.com'
+  await page.route(proxy + '/**', async (r) => {
+    if (r.request().method() === 'POST') return r.fallback()
+    const url = new URL(r.request().url())
+    await r.fulfill({ response: await page.request.get(local + url.pathname + url.search) })
+  })
+  await page.route('https://discord.com/mock', (r) =>
+    r.fulfill({
+      contentType: 'text/html',
+      body: `<script>
+ addEventListener('message',e=>{if(e.origin==='${proxy}' && e.data[0]===0)e.source.postMessage([1,{cmd:'DISPATCH',evt:'READY',nonce:null,data:{v:1,config:{api_endpoint:'test',environment:'test'}}}],e.origin)})
+ </script><iframe width="1000" height="600" src="${proxy}/?frame_id=demo&instance_id=test&platform=desktop"></iframe>`,
+    }),
+  )
+  await page.goto('https://discord.com/mock')
+  const frame = page.frameLocator('iframe')
+  await frame.getByLabel('Private player code').fill('ABC123ABC123')
+  assert.ok(handshake)
+  await frame.getByRole('button', { name: 'Join plaza' }).click()
+  await frame.getByText('Online', { exact: true }).waitFor()
+  assert.ok(paired)
+  assert.deepEqual(errors, [])
+  console.log('Discord iframe handshake and private player link passed')
+} finally {
+  await browser.close()
+  await server.close()
+}

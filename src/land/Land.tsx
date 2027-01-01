@@ -7,7 +7,7 @@ import { empty, games, venues, item, type Snapshot, type Wallet } from '../../la
 import { Mark } from '../Pixel'
 import { Settings2, Shirt, Users, Volume2, VolumeX, Headphones, Gamepad2 } from 'lucide-react'
 import './land.css'
-const embedded = location.hostname.endsWith('.discordsays.com')
+import { api, connect, embedded } from './connection'
 const demo = (): Snapshot => {
   let wallet: Wallet = { ...empty, bonus: 150 }
   try {
@@ -19,34 +19,6 @@ const demo = (): Snapshot => {
     players: [],
   }
 }
-async function api(body: object): Promise<Snapshot> {
-  const res = await fetch('/api/land', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(12000),
-  })
-  if (!res.ok) throw Error(String(res.status))
-  return res.json()
-}
-async function connect() {
-  if (!embedded) return api({ join: true })
-  const { DiscordSDK } = await import('@discord/embedded-app-sdk')
-  const id = location.hostname.split('.')[0],
-    sdk = new DiscordSDK(id)
-  await sdk.ready()
-  const { code } = await sdk.commands.authorize({
-    client_id: id,
-    response_type: 'code',
-    scope: ['identify'],
-    prompt: 'none',
-  })
-  const next = await api({ join: true, code })
-  const auth = await sdk.commands.authenticate({ access_token: next.access! })
-  if (!auth || auth.user.id !== next.me.id) throw Error('Discord authorization failed')
-  delete next.access
-  return next
-}
 export default function Land() {
   const [data, set] = useState(demo),
     [panel, open] = useState(''),
@@ -54,6 +26,8 @@ export default function Land() {
     [stats, measure] = useState(''),
     [status, report] = useState('Connecting…'),
     [muted, mute] = useState(false)
+  const [linking, setLinking] = useState(false)
+  const [linkError, setLinkError] = useState('')
   const pos = useRef({ x: 0, y: 24 }).current,
     lock = useRef(false)
   const pending = useRef<Record<string, string | boolean>[]>([])
@@ -61,24 +35,51 @@ export default function Land() {
   const active = useRef(game)
   active.current = game
   const sound = useMemo(() => (muted ? { ...p, master: 0 } : p), [p, muted])
+
+  function joined(s: Snapshot, resume = false) {
+    if (!resume) Object.assign(pos, { x: s.me.x, y: s.me.y })
+    pending.current = []
+    lock.current = false
+    set(s)
+    report('')
+  }
+  function disconnected(error: unknown) {
+    pending.current = []
+    lock.current = false
+    set(demo())
+    const reason = error instanceof Error ? error.message : ''
+    if (reason === '410') report('Playing elsewhere · Solo')
+    else if (reason === '409') report('Land full · Solo demo')
+    else if (embedded) {
+      report('Link player · Solo')
+      open('Players')
+    } else report(reason === '401' ? 'Solo demo' : 'Offline demo')
+  }
   useEffect(() => {
     document.title = 'Glitch Land'
-    connect()
-      .then((s) => {
-        Object.assign(pos, { x: s.me.x, y: s.me.y })
-        set(s)
-        report('')
-      })
-      .catch((e) =>
-        report(
-          e.message === '409'
-            ? 'Land full · Solo demo'
-            : e.message === '401'
-              ? 'Solo demo'
-              : 'Offline demo',
-        ),
-      )
+    void connect().then((s) => joined(s), disconnected)
   }, [pos])
+
+  async function pair(pass: string) {
+    if (linking) return
+    setLinking(true)
+    setLinkError('')
+    try {
+      joined(await api({ join: true, pass }))
+      open('')
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : ''
+      setLinkError(
+        reason === '409'
+          ? 'The plaza is full. Try later.'
+          : reason === '403'
+            ? 'Join the Glitch server and try again.'
+            : 'Could not join. Get a fresh private code and try again.',
+      )
+    } finally {
+      setLinking(false)
+    }
+  }
   useEffect(() => {
     if (!data.token) return
     const token = data.token
@@ -95,7 +96,15 @@ export default function Land() {
       } catch (e) {
         if (!alive) return
         if (e instanceof Error && e.message === '401') {
-          report('Session ended · Reload')
+          pending.current = []
+          lock.current = true
+          report('Reconnecting…')
+          try {
+            const restored = await connect({ resume: data.me.id, token })
+            if (alive) joined(restored, true)
+          } catch (error) {
+            if (alive) disconnected(error)
+          }
           return
         }
         report(action ? 'Action failed · Retry' : 'Reconnecting…')
@@ -109,14 +118,15 @@ export default function Land() {
       alive = false
       clearTimeout(timer)
     }
-  }, [data.token, pos])
+  }, [data.token, data.me.id, pos])
   useEffect(() => {
     try {
       localStorage.landPrefs = JSON.stringify(p)
     } catch {}
     function key(e: KeyboardEvent) {
       if (e.key === 'Escape') open('')
-      if (e.key.toLowerCase() === p.keys[4] && !e.repeat) mute((v) => !v)
+      if (!(e.target instanceof HTMLInputElement) && e.key.toLowerCase() === p.keys[4] && !e.repeat)
+        mute((v) => !v)
     }
     window.addEventListener('keydown', key)
     let i = 0
@@ -231,22 +241,60 @@ export default function Land() {
                     Open Discord ↗
                   </a>
                 )}
-                {!data.token && !embedded && (
-                  <>
+                {!data.token && embedded && status !== 'Connecting…' && (
+                  <form
+                    className="gl-link"
+                    onSubmit={(e) => {
+                      e.preventDefault()
+                      void pair(String(new FormData(e.currentTarget).get('pass') || ''))
+                      e.currentTarget.reset()
+                    }}
+                  >
+                    <strong>Bring your player into Glitch Land</strong>
                     <p>
-                      Solo preview · 150 local points. Sign in to join the server plaza and use your bot
-                      points.
+                      Run <b>/land link:True</b> in the server chat. Enter your private code here within
+                      two minutes to load your points and outfit.
                     </p>
-                    <a
-                      href="/auth/discord"
-                      onClick={() => {
-                        sessionStorage.returnLand = '1'
-                      }}
-                    >
-                      Sign in with Discord ↗
-                    </a>
-                  </>
+                    <div className="gl-row">
+                      <input
+                        name="pass"
+                        aria-label="Private player code"
+                        placeholder="12-character code"
+                        required
+                        pattern="[a-fA-F0-9]{12}"
+                        maxLength={12}
+                        autoComplete="off"
+                        spellCheck={false}
+                      />
+                      <button className="gl-primary" disabled={linking}>
+                        {linking ? 'Joining…' : 'Join plaza'}
+                      </button>
+                      <button type="button" onClick={() => open('')}>
+                        Play solo
+                      </button>
+                    </div>
+                    {linkError && <p role="alert">{linkError}</p>}
+                  </form>
                 )}
+                {!data.token &&
+                  !embedded &&
+                  location.protocol !== 'file:' &&
+                  status !== 'Connecting…' && (
+                    <>
+                      <p>
+                        Solo preview · 150 local points. Sign in to join the server plaza and use your
+                        bot points.
+                      </p>
+                      <a
+                        href="/auth/discord"
+                        onClick={() => {
+                          sessionStorage.returnLand = '1'
+                        }}
+                      >
+                        Sign in with Discord ↗
+                      </a>
+                    </>
+                  )}
                 <p>Nearby players · up to 32 shown</p>
                 {[data.me, ...data.players].map((v) => (
                   <div className="gl-row" key={v.id}>
