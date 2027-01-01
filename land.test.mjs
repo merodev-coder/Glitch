@@ -1,3 +1,4 @@
+import { issuePass } from './land-link.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
@@ -74,6 +75,23 @@ test(
     assert.deepEqual(peer.match.seats, ['a', 'b'])
     assert.equal((await run('a', { token: a.token }, make('another'))).code, 401)
     await assert.rejects(svc.wear('b', 'Watch-3'), /enough/)
+    const pass = await issuePass(db, g, 'c', 'Casey')
+    assert.equal((await run(null, { join: true, pass }, make('another'))).code, 401)
+    const linked = await run(null, { join: true, pass })
+    assert.equal(linked.me.id, 'c')
+    assert.equal((await run(null, { join: true, pass })).code, 401)
+    const replacement = await run('a', { join: true })
+    assert.equal((await run('a', { join: true, resume: 'a', token: a.token })).code, 410)
+    assert.equal((await run('b', { join: true, resume: 'a' })).code, 410)
+    assert.equal((await run('a', { token: replacement.token })).code, 200)
+    now += 121000
+    assert.equal((await run('a', { token: replacement.token })).code, 401)
+    const resumed = await run('a', { join: true, resume: 'a', token: replacement.token })
+    assert.equal(resumed.wallet.points, 19)
+    assert.equal(resumed.me.look.Shirt, 1)
+    now += 3600001
+    assert.equal((await run('a', { token: resumed.token })).code, 401)
+    assert.equal((await run('a', { join: true, resume: 'a', token: resumed.token })).me.id, 'a')
     assert.throws(() => svc.wear('b', 'Shirt-50'))
   },
 )

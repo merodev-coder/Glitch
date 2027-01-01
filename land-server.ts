@@ -1,3 +1,4 @@
+import { redeemPass } from './land-link.ts'
 import { randomBytes } from 'node:crypto'
 import type { IncomingMessage } from 'node:http'
 import type { RedisClientType } from 'redis'
@@ -94,6 +95,9 @@ export function plaza(
       if (raw.length > 2048) return json(413, {})
     }
     const body = JSON.parse(raw)
+    if (!body || typeof body !== 'object') return json(400, {})
+    if (body.activity === true)
+      return json(200, { oauth: !!(process.env.DISCORD_CLIENT_ID && process.env.DISCORD_CLIENT_SECRET) })
     const now = Date.now()
     for (const [key, v] of guests) {
       if (now - v.last > 15000 || now >= v.expires) clear(v.player.id)
@@ -105,21 +109,33 @@ export function plaza(
     const service = economy(db, guild)
     if (body.join === true) {
       if (!allow('land:join', 360)) return json(429, {})
-      const activity = typeof body.code === 'string'
+      const activity = typeof body.code === 'string' || typeof body.pass === 'string'
       let id, login
       if (activity) {
-        const who = await identify(body.code)
+        const who =
+          typeof body.pass === 'string'
+            ? await redeemPass(db, guild, body.pass)
+            : await identify(body.code)
+        if (!who) return json(401, {})
         if (!(await member(who.id))) return json(403, {})
         id = who.id
         login = who.login
-        access = who.access
+        access = 'access' in who ? who.access : undefined
       } else {
-        const who = (await session(req)).session
+        const identity = await session(req).catch(() => null)
+        if (!identity) return json(503, {})
+        const who = identity.session
         if (!who.authenticated || !who.id) return json(401, {})
         id = who.id
         login = who.login
       }
-      for (const [k, v] of guests) if (v.player.id === id) guests.delete(k)
+      // Never let a background tab claim a new account or evict another active tab.
+      if (body.resume !== undefined && body.resume !== id) return json(410, {})
+      for (const [k, v] of guests) {
+        if (v.player.id !== id) continue
+        if (body.resume !== undefined && k !== token) return json(410, {})
+        guests.delete(k)
+      }
       if (guests.size >= capacity) return json(409, {})
       const occupied = new Set([...guests.values()].map((v) => v.slot))
       let n = 0
@@ -152,7 +168,11 @@ export function plaza(
     const { player } = visitor
     if (body.join || body.refresh || body.sku) {
       if (!allow('land:shop:' + player.id, 30)) return json(429, {})
-      if (!visitor.activity && (await session(req)).session.id !== player.id) return json(401, {})
+      if (!visitor.activity && body.join !== true) {
+        const identity = await session(req).catch(() => null)
+        if (!identity) return json(503, {})
+        if (identity.session.id !== player.id) return json(401, {})
+      }
       if (body.sku) item(body.sku)
       const profile = body.sku
         ? await service.wear(player.id, body.sku)
