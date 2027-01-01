@@ -336,6 +336,8 @@ test(
     await run('purge', /Removed 1/, { count: 1 })
     await run('lock', /paused/)
     await run('unlock', /restored/)
+    await run('land', /Glitch Land/)
+    await run('give points', /50 demo points/, { ...user, amount: 50 })
     await run('daily', /Balance/)
     await run('work', /Balance/)
     await run('credits', /Sent 1/, { ...user, amount: 1 })

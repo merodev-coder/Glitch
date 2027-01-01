@@ -16,6 +16,12 @@ import { rewardError } from './membership.ts'
 const optionalUser = { ...user, required: false }
 const amount = int('amount', 'Number of points', 1_000_000)
 const options: Record<string, ApplicationCommandOptionData[]> = {
+  give: [
+    sub('points', 'Give cosmetic-only Glitch Land points', [
+      user,
+      int('amount', 'Land points to grant', 10000),
+    ]),
+  ],
   credits: [optionalUser, { ...amount, required: false }],
   profile: [optionalUser],
   points: [
@@ -48,7 +54,6 @@ const options: Record<string, ApplicationCommandOptionData[]> = {
   diagnose: [str('name', 'Command name')],
 }
 export const native: ApplicationCommandData[] = [
-  ...specs,
   ...reserved.map(({ name, description, category }) => ({
     type: ApplicationCommandType.ChatInput as const,
     name,
@@ -56,6 +61,7 @@ export const native: ApplicationCommandData[] = [
     options: options[name] || [],
     ...(category === 'Controls' ? { defaultMemberPermissions: P.ManageGuild } : {}),
   })),
+  ...specs,
 ]
 export function switches(db: RedisClientType | null, guild: string) {
   const key = 'glitch:' + guild + ':disabled'
@@ -89,8 +95,15 @@ export async function dispatch(i: Interaction, name: string, db: RedisClientType
   if (isDisabled(name, disabled))
     return i.reply({ content: 'Disabled for this server.', flags: MessageFlags.Ephemeral })
   if (!reserved.includes(entry)) return execute(i, db, name)
+  if (name === 'land' && process.env.DISCORD_ACTIVITY_ENABLED === 'true') return i.launchActivity()
   await i.deferReply({ flags: MessageFlags.Ephemeral })
   const respond = (content: string) => i.editReply({ content, allowedMentions: { parse: [] } })
+  if (name === 'land')
+    return respond(
+      'Open Glitch Land · ' +
+        (process.env.PUBLIC_ORIGIN || 'https://glitch.merodev1310.workers.dev').replace(/\/$/, '') +
+        '/?land · Join the same Discord voice channel to talk.',
+    )
   const admin = i.member.permissions.has(P.ManageGuild) && i.memberPermissions.has(P.ManageGuild)
   if (entry.category === 'Controls') {
     if (!admin) return respond('Manage Server is required.')
@@ -158,6 +171,18 @@ export async function dispatch(i: Interaction, name: string, db: RedisClientType
     }
     if (target && (target.bot || !i.options.getMember('user')))
       return respond('Choose a member of this server.')
+    if (name === 'give') {
+      if (!target || !n || n < 1 || n > 10000 || !Number.isInteger(n))
+        return respond('Choose a member and 1–10,000 points.')
+      const p = await service.gift(target.id, n)
+      return respond(
+        'Glitch Land · <@' +
+          target.id +
+          '> now has ' +
+          p.bonus +
+          ' demo points (100,000 cap). Reopen the wardrobe to refresh.',
+      )
+    }
     if (name === 'credits' && n) {
       if (!target) return respond('Choose a recipient.')
       const p = await service.transfer(id, target.id, n)

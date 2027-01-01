@@ -10,8 +10,8 @@ import { choices, splitTeams, discordTime } from './extras.ts'
 import { native } from '../native.ts'
 import { layout } from '../command-layout.ts'
 
-test('100 built-ins leave custom names available by packing other commands', () => {
-  assert.equal(native.length, 100)
+test('102 built-ins leave custom names available by packing other commands', () => {
+  assert.equal(native.length, 102)
   const plan = layout([{ name: 'suggest', description: 'Send feedback' }, ...native])
   assert.equal(plan.specs.length, 100)
   for (const n of ['suggest', 'ticket', 'giveaway', 'configure']) assert.equal(plan.labels[n], '/' + n)
@@ -38,29 +38,38 @@ test('Redis services', { skip: !url }, async (t) => {
   const guildId = 'test-' + randomUUID()
   const key = keyFor(guildId, 'room')
   t.after(async () => {
-    for (const suffix of ['draw:room', 'tickets:config', 'tickets:42', 'tickets:member:alice', 'responses'])
+    for (const suffix of [
+      'draw:room',
+      'tickets:config',
+      'tickets:42',
+      'tickets:member:alice',
+      'responses',
+    ])
       await db.del('glitch:' + guildId + ':' + suffix)
     db.destroy()
   })
-  await t.test('one entry each, host cannot enter, host alone draws once, stale buttons fail', async () => {
-    const run = (actor, action, post = '1') => raffle(db, key, actor, action, post, 'Prize')
-    await run('host', 'create')
-    await assert.rejects(run('b', 'create', '2'), /already/)
-    await assert.rejects(run('host', 'enter'), /host/)
-    await assert.rejects(run('host', 'draw'), /No entries/)
-    const joins = await Promise.allSettled([run('a', 'enter'), run('a', 'enter'), run('b', 'enter')])
-    assert.equal(joins.filter((x) => x.status === 'fulfilled').length, 2)
-    await assert.rejects(run('b', 'draw'), /host/)
-    await assert.rejects(run('a', 'cancel'), /host/)
-    const draws = await Promise.allSettled([run('host', 'draw'), run('host', 'draw')])
-    assert.equal(draws.filter((x) => x.status === 'fulfilled').length, 1)
-    const winner = draws.find((x) => x.status === 'fulfilled').value.match(/<@([ab])>/)[1]
-    assert.ok((await run('a', 'status')).includes('<@' + winner + '>'))
-    await run('host', 'create', '2')
-    await assert.rejects(run('c', 'enter'), /matching/)
-    await run('host', 'cancel', '2')
-    await assert.rejects(run('c', 'enter', '2'), /ended/)
-  })
+  await t.test(
+    'one entry each, host cannot enter, host alone draws once, stale buttons fail',
+    async () => {
+      const run = (actor, action, post = '1') => raffle(db, key, actor, action, post, 'Prize')
+      await run('host', 'create')
+      await assert.rejects(run('b', 'create', '2'), /already/)
+      await assert.rejects(run('host', 'enter'), /host/)
+      await assert.rejects(run('host', 'draw'), /No entries/)
+      const joins = await Promise.allSettled([run('a', 'enter'), run('a', 'enter'), run('b', 'enter')])
+      assert.equal(joins.filter((x) => x.status === 'fulfilled').length, 2)
+      await assert.rejects(run('b', 'draw'), /host/)
+      await assert.rejects(run('a', 'cancel'), /host/)
+      const draws = await Promise.allSettled([run('host', 'draw'), run('host', 'draw')])
+      assert.equal(draws.filter((x) => x.status === 'fulfilled').length, 1)
+      const winner = draws.find((x) => x.status === 'fulfilled').value.match(/<@([ab])>/)[1]
+      assert.ok((await run('a', 'status')).includes('<@' + winner + '>'))
+      await run('host', 'create', '2')
+      await assert.rejects(run('c', 'enter'), /matching/)
+      await run('host', 'cancel', '2')
+      await assert.rejects(run('c', 'enter', '2'), /ended/)
+    },
+  )
   await t.test('private tickets limit access, prevent duplicates and archive on close', async () => {
     const allowed = { has: () => true },
       denied = { has: () => false }

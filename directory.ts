@@ -1,5 +1,7 @@
 import { catalog, type Entry } from './bot/catalog.ts'
 const economy = {
+  land: 'Meet friends and play games in Glitch Land.',
+  give: 'Give Glitch Land demo points to a member, including yourself.',
   daily: 'Claim your daily points once per UTC day.',
   work: 'Earn points for a shift, up to ten times a day.',
   credits: 'Check a balance or send points to another member.',

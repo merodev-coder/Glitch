@@ -1,9 +1,20 @@
+import { item } from '../land-model.ts'
 import type { RedisClientType } from 'redis'
 import { rules, themes, type Entry, type Profile, type Reward } from './model.ts'
 import { ranking, transact } from './script.ts'
 
 type Action =
-  'profile' | 'daily' | 'work' | 'message' | 'transfer' | 'adjust' | 'buy' | 'equip' | 'merge'
+  | 'gift'
+  | 'wear'
+  | 'profile'
+  | 'daily'
+  | 'work'
+  | 'message'
+  | 'transfer'
+  | 'adjust'
+  | 'buy'
+  | 'equip'
+  | 'merge'
 
 function identifier(id: string) {
   if (typeof id !== 'string' || !/^[a-zA-Z0-9_-]{1,64}$/.test(id)) throw new Error('Invalid account ID.')
@@ -31,7 +42,11 @@ function label(id: string, name: string) {
   return name || 'Member ' + id.slice(-4)
 }
 
-export function economy(db: Pick<RedisClientType, 'eval'>, guild: string, clock: () => number = Date.now) {
+export function economy(
+  db: Pick<RedisClientType, 'eval'>,
+  guild: string,
+  clock: () => number = Date.now,
+) {
   const prefix = 'glitch:' + identifier(guild) + ':'
   const keys = ['profiles', 'xp', 'identity'].map((suffix) => prefix + suffix)
   const config = JSON.stringify(rules)
@@ -57,6 +72,8 @@ export function economy(db: Pick<RedisClientType, 'eval'>, guild: string, clock:
   }
 
   return {
+    gift: (id: string, amount: number) => apply('gift', id, '', '', points(amount)),
+    wear: (id: string, sku: string) => apply('wear', id, '', sku, item(sku).price),
     daily: (id: string, name: string) => apply('daily', id, name),
     work: (id: string, name: string) => apply('work', id, name),
     message: (id: string, name: string) => apply('message', id, name),

@@ -37,6 +37,9 @@ export type Entry = {
 }
 
 export type Profile = Entry & {
+  look?: import('../land-model.ts').Look
+  items?: Record<string, boolean>
+  bonus?: number
   points: number
   theme: string
   owned: string[]
