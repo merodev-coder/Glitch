@@ -138,7 +138,7 @@ const server = createServer(async (req, res) => {
     if (!guard.allow('auth', 16)) return limited()
   }
   if (url === '/api/land') {
-    if (!guard.allow('land', 120, 1000)) return limited()
+    if (!guard.allow('land', 800, 1000)) return limited()
     try {
       return await land(req, json)
     } catch {

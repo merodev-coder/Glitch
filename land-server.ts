@@ -3,7 +3,7 @@ import type { IncomingMessage } from 'node:http'
 import type { RedisClientType } from 'redis'
 import { Chess } from 'chess.js'
 import { economy } from './progression/index.ts'
-import { games, item, type Match, type Player, type Wallet } from './land-model.ts'
+import { capacity,edge,venues,games, item, type Match, type Player, type Wallet } from './land-model.ts'
 import type { Session } from './auth.ts'
 type Visitor = { player: Player; wallet: Wallet; last: number; expires: number; activity: boolean }
 export function outcome(moves: string[]) {
@@ -80,7 +80,7 @@ export function plaza(
     const body = JSON.parse(raw)
     const now = Date.now()
     for (const [key, v] of guests) {
-      if (now - v.last > 15000) clear(v.player.id)
+      if (now - v.last > 15000 || now>=v.expires) clear(v.player.id)
       if (now >= v.expires || now - v.last > 120000) guests.delete(key)
     }
     let token = body.token,
@@ -88,7 +88,7 @@ export function plaza(
       access
     const service = economy(db, guild)
     if (body.join === true) {
-      if (!allow('land:join', 30)) return json(429, {})
+      if (!allow('land:join', 360)) return json(429, {})
       const activity = typeof body.code === 'string'
       let id, login
       if (activity) {
@@ -104,14 +104,18 @@ export function plaza(
         login = who.login
       }
       for (const [k, v] of guests) if (v.player.id === id) guests.delete(k)
-      if (guests.size >= 40) return json(429, {})
+      if (guests.size >= capacity) return json(429, {})
+      const n=guests.size
+      const district=n<15?null:venues[n%venues.length]
+      const r=district?21+Math.random()*9:24
+      const a=n*2.39996
       token = randomBytes(32).toString('base64url')
       visitor = {
         player: {
           id,
           name: String(login),
-          x: 43 + Math.random() * 14,
-          y: 55 + Math.random() * 8,
+          x: (district?.x??0)+Math.sin(a)*r,
+          y: (district?.z??0)+Math.cos(a)*r,
           look: {},
           game: '',
         },
@@ -142,8 +146,9 @@ export function plaza(
       }
     }
     if (Number.isFinite(body.x) && Number.isFinite(body.y)) {
-      player.x = Math.min(84, Math.max(16, body.x))
-      player.y = Math.min(80, Math.max(22, body.y))
+      player.x = Math.min(edge, Math.max(-edge, body.x))
+      player.y = Math.min(edge, Math.max(-edge, body.y))
+      if(Number.isFinite(body.heading))player.heading=body.heading%(Math.PI*2)
     }
     const game = games.includes(body.game) ? body.game : ''
     if (player.game !== game) {
@@ -157,7 +162,10 @@ export function plaza(
       tables.set(game, match)
       if (typeof body.move === 'string') play(game, match, player.id, body.move)
     }
+    const online=[...guests.values()].filter(v=>now-v.last<15000)
+    const distance=(v:Visitor)=>(v.player.x-player.x)**2+(v.player.y-player.y)**2
     return json(200, {
+      count:online.length,
       token,
       access,
       me: player,
@@ -165,7 +173,7 @@ export function plaza(
       match,
       voice: 'https://discord.com/channels/' + guild,
       players: [...guests.values()]
-        .filter((v) => v !== visitor && now - v.last < 15000)
+        .filter(v=>v!==visitor && now-v.last<15000 && distance(v)<90**2).sort((a,b)=>distance(a)-distance(b)).slice(0,32)
         .map((v) => v.player),
     })
   }

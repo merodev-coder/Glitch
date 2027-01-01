@@ -35,9 +35,10 @@ export function item(s: string) {
   return { slot, index: Number(index), price }
 }
 export const games = ['Circuit', 'Chess', 'Targets', 'Pool', 'XO']
-export type Player = { id: string; name: string; look: Look; x: number; y: number; game: string }
+export type Player = { id: string; name: string; look: Look; x: number; y: number; heading?: number; game: string }
 export type Match = { seats: string[]; moves: string[] }
 export type Snapshot = {
+  count?:number
   me: Player
   players: Player[]
   wallet: Wallet
@@ -46,3 +47,13 @@ export type Snapshot = {
   access?: string
   voice?: string
 }
+
+export const capacity=300
+export const edge=220
+export const venues=[
+ {x:-145,z:-54,label:'Turbo Ridge',color:0xf55338},
+ {x:0,z:-158,label:'Crown Keep',color:0xec9d31},
+ {x:145,z:-54,label:'Pulse Range',color:0x3089ef},
+ {x:106,z:133,label:'Eight Ball',color:0x10ab88},
+ {x:-106,z:133,label:'Neon XO',color:0xe54f99}
+]
