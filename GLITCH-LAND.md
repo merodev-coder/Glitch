@@ -13,7 +13,7 @@ Open [the island](https://glitch.merodev1310.workers.dev/?land) or run `/land`. 
 
 ## Camera and performance
 
-Under Settings → Graphics, change Field of view and Chase distance. The default camera starts 12 metres back with a 69° vertical field of view. Ultimate FPS disables shadows and frame limiting, keeps motion enabled and scales the world resolution under load. UI and map details stay sharp. Turn on the FPS counter to see the actual render size and frame rate.
+Under Settings → Graphics, change Field of view and Chase distance. The default camera starts 12 metres back with a 69° vertical field of view. Ultimate FPS disables shadows and frame limiting, keeps motion enabled and scales the world resolution under load. UI and map details stay sharp. Unlimited draws once per animation frame offered by the browser. Display refresh, Discord, power settings and GPU load can limit the visible rate. Turn on the FPS counter for render size, average frame time and FPS. Adjust Look speed up to 150% for faster turns.
 
 ## Play inside Discord
 
