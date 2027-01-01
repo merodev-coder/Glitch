@@ -77,3 +77,32 @@ test(
     assert.throws(() => svc.wear('b', 'Shirt-50'))
   },
 )
+
+test('300 distinct spawn points, bounded nearby rendering and a hard room limit', async () => {
+  const db = {
+    isReady: true,
+    eval: async (_script, opts) =>
+      JSON.stringify({ id: opts.arguments[1], points: 0, xp: 0, name: 'Test' }),
+  }
+  const room = plaza(
+    'scale',
+    db,
+    async (r) => ({ session: { id: r.id, authenticated: true } }),
+    async () => true,
+    () => true,
+  )
+  const join = async (i) => {
+    const req = Object.assign(Readable.from(['{"join":true}']), {
+      method: 'POST',
+      id: String(i + 1),
+      headers: { origin: 'http://example.test', 'content-type': 'application/json' },
+    })
+    return room(req, (code, data) => ({ code, ...data }))
+  }
+  const visits = await Promise.all(Array.from({ length: 300 }, (_, i) => join(i)))
+  assert.equal(new Set(visits.map((v) => [v.me.x, v.me.y].join(','))).size, 300)
+  assert.ok(visits.every((v) => v.code === 200 && v.players.length <= 32))
+  assert.equal(visits.at(-1).count, 300)
+  assert.equal((await join(300)).code, 409)
+  assert.equal((await join(0)).code, 200)
+})

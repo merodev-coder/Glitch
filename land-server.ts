@@ -3,9 +3,25 @@ import type { IncomingMessage } from 'node:http'
 import type { RedisClientType } from 'redis'
 import { Chess } from 'chess.js'
 import { economy } from './progression/index.ts'
-import { capacity,edge,venues,games, item, type Match, type Player, type Wallet } from './land-model.ts'
+import {
+  capacity,
+  edge,
+  venues,
+  games,
+  item,
+  type Match,
+  type Player,
+  type Wallet,
+} from './land-model.ts'
 import type { Session } from './auth.ts'
-type Visitor = { player: Player; wallet: Wallet; last: number; expires: number; activity: boolean }
+type Visitor = {
+  slot: number
+  player: Player
+  wallet: Wallet
+  last: number
+  expires: number
+  activity: boolean
+}
 export function outcome(moves: string[]) {
   for (const line of ['012', '345', '678', '036', '147', '258', '048', '246'])
     for (const p of [0, 1])
@@ -80,7 +96,7 @@ export function plaza(
     const body = JSON.parse(raw)
     const now = Date.now()
     for (const [key, v] of guests) {
-      if (now - v.last > 15000 || now>=v.expires) clear(v.player.id)
+      if (now - v.last > 15000 || now >= v.expires) clear(v.player.id)
       if (now >= v.expires || now - v.last > 120000) guests.delete(key)
     }
     let token = body.token,
@@ -104,18 +120,22 @@ export function plaza(
         login = who.login
       }
       for (const [k, v] of guests) if (v.player.id === id) guests.delete(k)
-      if (guests.size >= capacity) return json(429, {})
-      const n=guests.size
-      const district=n<15?null:venues[n%venues.length]
-      const r=district?21+Math.random()*9:24
-      const a=n*2.39996
+      if (guests.size >= capacity) return json(409, {})
+      const occupied = new Set([...guests.values()].map((v) => v.slot))
+      let n = 0
+      while (occupied.has(n)) n++
+      const row = Math.floor((n - 15) / 5)
+      const district = n < 15 ? null : venues[n % venues.length]
+      const r = 24
+      const a = n * 2.39996
       token = randomBytes(32).toString('base64url')
       visitor = {
+        slot: n,
         player: {
           id,
           name: String(login),
-          x: (district?.x??0)+Math.sin(a)*r,
-          y: (district?.z??0)+Math.cos(a)*r,
+          x: district ? district.x + ((row % 9) - 4) * 2.5 : Math.sin(a) * r,
+          y: district ? district.z + (Math.floor(row / 9) - 3) * 2.35 : Math.cos(a) * r,
           look: {},
           game: '',
         },
@@ -148,7 +168,7 @@ export function plaza(
     if (Number.isFinite(body.x) && Number.isFinite(body.y)) {
       player.x = Math.min(edge, Math.max(-edge, body.x))
       player.y = Math.min(edge, Math.max(-edge, body.y))
-      if(Number.isFinite(body.heading))player.heading=body.heading%(Math.PI*2)
+      if (Number.isFinite(body.heading)) player.heading = body.heading % (Math.PI * 2)
     }
     const game = games.includes(body.game) ? body.game : ''
     if (player.game !== game) {
@@ -162,18 +182,20 @@ export function plaza(
       tables.set(game, match)
       if (typeof body.move === 'string') play(game, match, player.id, body.move)
     }
-    const online=[...guests.values()].filter(v=>now-v.last<15000)
-    const distance=(v:Visitor)=>(v.player.x-player.x)**2+(v.player.y-player.y)**2
+    const online = [...guests.values()].filter((v) => now - v.last < 15000)
+    const distance = (v: Visitor) => (v.player.x - player.x) ** 2 + (v.player.y - player.y) ** 2
     return json(200, {
-      count:online.length,
+      count: online.length,
       token,
       access,
       me: player,
       wallet: visitor.wallet,
       match,
       voice: 'https://discord.com/channels/' + guild,
-      players: [...guests.values()]
-        .filter(v=>v!==visitor && now-v.last<15000 && distance(v)<90**2).sort((a,b)=>distance(a)-distance(b)).slice(0,32)
+      players: online
+        .filter((v) => v !== visitor && now - v.last < 15000 && distance(v) < 90 ** 2)
+        .sort((a, b) => distance(a) - distance(b))
+        .slice(0, 32)
         .map((v) => v.player),
     })
   }
