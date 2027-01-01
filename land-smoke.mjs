@@ -73,6 +73,25 @@ try {
   await page.getByRole('button', { name: 'Travel to Neon XO' }).click()
   await page.getByText('E · Play XO').waitFor()
   console.log('Camera views, Escape, M toggle and map travel passed')
+  const touch = await browser.newPage({ hasTouch: true, viewport: { width: 1024, height: 600 } })
+  await touch.route('**/api/land', (r) => r.fulfill({ status: 401, body: '{}' }))
+  await touch.goto(local + '/?land')
+  const mini = touch.getByRole('button', { name: 'Travel map' })
+  for (const viewport of [
+    { width: 1024, height: 600 },
+    { width: 390, height: 844 },
+    { width: 844, height: 390 },
+  ]) {
+    await touch.setViewportSize(viewport)
+    const bounds = await mini.boundingBox()
+    const pad = await touch.locator('.gl-pad').boundingBox()
+    assert.ok(bounds.y + bounds.height < pad.y)
+    await mini.tap()
+    await touch.getByRole('button', { name: 'Travel to Crown Keep' }).tap()
+    await touch.getByText('E · Play Chess').waitFor()
+  }
+  await touch.close()
+  console.log('Touch travel passed in tablet, portrait and landscape views')
   const proxy = 'https://1586425762645549191.discordsays.com'
   await page.route(proxy + '/**', async (r) => {
     if (r.request().method() === 'POST') return r.fallback()

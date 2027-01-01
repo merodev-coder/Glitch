@@ -831,3 +831,31 @@
     display: none;
   }
 }
+
+@media (min-width: 721px) and (min-height: 521px) {
+  .gl-land .touch-map {
+    top: 76px;
+    bottom: auto;
+  }
+  .gl-land .touch-map canvas {
+    width: clamp(98px, 18vh, 152px);
+  }
+  .touch-map ~ .gl-stats {
+    left: auto;
+    right: 2vw;
+  }
+}
+@media (max-height: 400px) {
+  .gl-land .gl-pad {
+    scale: 0.6;
+  }
+  .gl-land .gl-play {
+    bottom: 48px;
+  }
+}
+.gl-land .gl-stats {
+  pointer-events: none;
+  font-size: 11px;
+  border-radius: 4px;
+  padding: 4px 7px;
+}

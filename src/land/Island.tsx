@@ -13,6 +13,7 @@ type Props = {
   me: Player
   players: Player[]
   paused: boolean
+  freeze: boolean
   enter: (s: string) => void
   pos: Position
   measure: (s: string) => void
@@ -123,6 +124,14 @@ export function Island(props: Props) {
     function draw(t: number) {
       frame = requestAnimationFrame(draw)
       const { p, paused, me, players, measure } = live.current
+      if (paused && live.current.freeze) {
+        reset()
+        if (document.pointerLockElement === c) document.exitPointerLock()
+        epoch = t
+        prev = t
+        frames = 0
+        return
+      }
       if (document.hidden || (p.fps && t - prev < 1000 / p.fps - 2.5)) return
       const dt = Math.min(0.08, (t - (prev || t)) / 1000)
       prev = t
@@ -274,7 +283,12 @@ export function Island(props: Props) {
           Enable hardware acceleration for the 3D plaza. Games are still available below.
         </p>
       )}
-      <button className="gl-map" aria-label="Travel map" onClick={() => props.enter('Travel')}>
+      <button
+        className={pad ? 'gl-map touch-map' : 'gl-map'}
+        aria-keyshortcuts="M"
+        aria-label="Travel map"
+        onClick={() => props.enter('Travel')}
+      >
         <canvas width="360" height="360" ref={mini} />
         <span>
           <kbd>M</kbd> Island map

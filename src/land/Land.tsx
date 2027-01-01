@@ -181,6 +181,7 @@ export default function Land() {
         me={data.me}
         players={data.players}
         paused={!!panel}
+        freeze={!!panel && panel !== 'Settings'}
         enter={open}
         pos={pos}
         measure={measure}
