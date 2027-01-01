@@ -1,3 +1,4 @@
+import { issuePass } from './land-link.ts'
 import {
   ApplicationCommandType,
   MessageFlags,
@@ -16,6 +17,7 @@ import { rewardError } from './membership.ts'
 const optionalUser = { ...user, required: false }
 const amount = int('amount', 'Number of points', 1_000_000)
 const options: Record<string, ApplicationCommandOptionData[]> = {
+  land: [bool('link', 'Get a private code to connect your player inside Glitch Land', false)],
   give: [
     sub('points', 'Give cosmetic-only Glitch Land points', [
       user,
@@ -96,9 +98,27 @@ export async function dispatch(i: Interaction, name: string, db: RedisClientType
   if (isDisabled(name, disabled))
     return i.reply({ content: 'Disabled for this server.', flags: MessageFlags.Ephemeral })
   if (!reserved.includes(entry)) return execute(i, db, name)
-  if (name === 'land' && process.env.DISCORD_ACTIVITY_ENABLED === 'true') return i.launchActivity()
+  const link = name === 'land' && i.options.getBoolean('link')
+  if (name === 'land' && !link && process.env.DISCORD_ACTIVITY_ENABLED !== 'false') {
+    try {
+      return await i.launchActivity()
+    } catch (error) {
+      // A rejected launch can still receive a private reply. Never retry an uncertain acknowledgement.
+      const { status, code } = (error ?? {}) as { status?: number; code?: number }
+      if (i.replied || i.deferred || code === 40060 || (status !== 400 && status !== 403)) throw error
+    }
+  }
   await i.deferReply({ flags: MessageFlags.Ephemeral })
   const respond = (content: string) => i.editReply({ content, allowedMentions: { parse: [] } })
+  if (link) {
+    if (!db) return respond('Glitch Land is offline. Try again later.')
+    const pass = await issuePass(db, i.guildId, i.user.id, i.user.username)
+    return respond(
+      'Your private Glitch Land code is **' +
+        pass +
+        '**. Open Players in the Activity and enter it within two minutes. Never share this code. It gives access to your player and wardrobe.',
+    )
+  }
   if (name === 'land')
     return respond(
       'Open Glitch Land · ' +

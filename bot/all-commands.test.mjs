@@ -203,6 +203,9 @@ test(
             appPermissions: all,
             options,
             deferReply: ok,
+            launchActivity: async () => {
+              reply = { content: 'Glitch Land launched', allowedMentions: { parse: [] } }
+            },
             reply: (data) => {
               assert.fail(data.content)
             },
