@@ -1,0 +1,172 @@
+import { randomBytes } from 'node:crypto'
+import type { IncomingMessage } from 'node:http'
+import type { RedisClientType } from 'redis'
+import { Chess } from 'chess.js'
+import { economy } from './progression/index.ts'
+import { games, item, type Match, type Player, type Wallet } from './land-model.ts'
+import type { Session } from './auth.ts'
+type Visitor = { player: Player; wallet: Wallet; last: number; expires: number; activity: boolean }
+export function outcome(moves: string[]) {
+  for (const line of ['012', '345', '678', '036', '147', '258', '048', '246'])
+    for (const p of [0, 1])
+      if ([...line].every((n) => moves.includes(n) && moves.indexOf(n) % 2 === p)) return p ? 'O' : 'X'
+  return moves.length === 9 ? 'Draw' : ''
+}
+export function play(game: string, m: Match, id: string, move: string) {
+  if (m.seats.length !== 2 || !m.seats.includes(id)) return
+  const chess = new Chess()
+  if (game === 'Chess') for (const step of m.moves) chess.move(step)
+  const ended = game === 'Chess' ? chess.isGameOver() || m.moves.length >= 300 : !!outcome(m.moves)
+  if (ended) {
+    if (move === 'reset') {
+      m.moves = []
+      m.seats.reverse()
+    }
+    return
+  }
+  if (m.seats[m.moves.length % 2] !== id) return
+  if (game === 'Chess') {
+    if (!chess.moves().includes(move)) return
+  } else if (!/^[0-8]$/.test(move) || m.moves.includes(move)) return
+  m.moves.push(move)
+}
+async function identify(code: string) {
+  const client_id = process.env.DISCORD_CLIENT_ID,
+    client_secret = process.env.DISCORD_CLIENT_SECRET
+  if (!client_id || !client_secret || !code || code.length > 512) throw Error()
+  const response = await fetch('https://discord.com/api/oauth2/token', {
+    method: 'POST',
+    body: new URLSearchParams({ client_id, client_secret, grant_type: 'authorization_code', code }),
+    signal: AbortSignal.timeout(8000),
+    redirect: 'error',
+  })
+  if (!response.ok) throw Error()
+  const { access_token, scope } = await response.json()
+  if (!access_token || scope !== 'identify') throw Error()
+  const profile = await fetch('https://discord.com/api/v10/users/@me', {
+    headers: { Authorization: 'Bearer ' + access_token },
+    signal: AbortSignal.timeout(8000),
+    redirect: 'error',
+  })
+  if (!profile.ok) throw Error()
+  const { id, username } = await profile.json()
+  return { id, login: username, access: access_token }
+}
+export function plaza(
+  guild: string,
+  db: RedisClientType | null,
+  session: (req: IncomingMessage) => Promise<{ session: Session }>,
+  member: (id: string) => Promise<boolean>,
+  allow: (key: string, n: number) => boolean,
+) {
+  const guests = new Map<string, Visitor>()
+  const tables = new Map<string, Match>()
+  function clear(id: string) {
+    for (const [game, m] of tables) if (m.seats.includes(id)) tables.delete(game)
+  }
+  return async function handle(req: IncomingMessage, json: (status: number, data: unknown) => void) {
+    if (
+      req.method !== 'POST' ||
+      req.headers['content-type'] !== 'application/json' ||
+      !req.headers.origin
+    )
+      return json(403, {})
+    if (!db?.isReady) return json(503, {})
+    let raw = ''
+    for await (const part of req) {
+      raw += part
+      if (raw.length > 2048) return json(413, {})
+    }
+    const body = JSON.parse(raw)
+    const now = Date.now()
+    for (const [key, v] of guests) {
+      if (now - v.last > 15000) clear(v.player.id)
+      if (now >= v.expires || now - v.last > 120000) guests.delete(key)
+    }
+    let token = body.token,
+      visitor = guests.get(token),
+      access
+    const service = economy(db, guild)
+    if (body.join === true) {
+      if (!allow('land:join', 30)) return json(429, {})
+      const activity = typeof body.code === 'string'
+      let id, login
+      if (activity) {
+        const who = await identify(body.code)
+        if (!(await member(who.id))) return json(403, {})
+        id = who.id
+        login = who.login
+        access = who.access
+      } else {
+        const who = (await session(req)).session
+        if (!who.authenticated || !who.id) return json(401, {})
+        id = who.id
+        login = who.login
+      }
+      for (const [k, v] of guests) if (v.player.id === id) guests.delete(k)
+      if (guests.size >= 40) return json(429, {})
+      token = randomBytes(32).toString('base64url')
+      visitor = {
+        player: {
+          id,
+          name: String(login),
+          x: 43 + Math.random() * 14,
+          y: 55 + Math.random() * 8,
+          look: {},
+          game: '',
+        },
+        last: 0,
+        expires: now + 3600000,
+        activity,
+        wallet: { points: 0, bonus: 0, items: [], look: {} },
+      }
+      guests.set(token, visitor)
+    }
+    if (!visitor) return json(401, {})
+    if (now - visitor.last < 120) return json(429, {})
+    visitor.last = now
+    const { player } = visitor
+    if (body.join || body.refresh || body.sku) {
+      if (!allow('land:shop:' + player.id, 30)) return json(429, {})
+      if (!visitor.activity && (await session(req)).session.id !== player.id) return json(401, {})
+      if (body.sku) item(body.sku)
+      const profile = body.sku
+        ? await service.wear(player.id, body.sku)
+        : await service.profile(player.id, player.name)
+      player.look = profile.look ?? {}
+      visitor.wallet = {
+        points: profile.points,
+        bonus: profile.bonus ?? 0,
+        look: player.look,
+        items: Object.keys(profile.items ?? {}),
+      }
+    }
+    if (Number.isFinite(body.x) && Number.isFinite(body.y)) {
+      player.x = Math.min(84, Math.max(16, body.x))
+      player.y = Math.min(80, Math.max(22, body.y))
+    }
+    const game = games.includes(body.game) ? body.game : ''
+    if (player.game !== game) {
+      clear(player.id)
+      player.game = game
+    }
+    let match
+    if (game === 'XO' || game === 'Chess') {
+      match = tables.get(game) ?? { seats: [], moves: [] }
+      if (match.seats.length < 2 && !match.seats.includes(player.id)) match.seats.push(player.id)
+      tables.set(game, match)
+      if (typeof body.move === 'string') play(game, match, player.id, body.move)
+    }
+    return json(200, {
+      token,
+      access,
+      me: player,
+      wallet: visitor.wallet,
+      match,
+      voice: 'https://discord.com/channels/' + guild,
+      players: [...guests.values()]
+        .filter((v) => v !== visitor && now - v.last < 15000)
+        .map((v) => v.player),
+    })
+  }
+}

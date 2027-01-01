@@ -1,6 +1,7 @@
 // Proxy only Glitch HTTP routes. Keep browser cookies on the Pages origin.
 const routes = new Set([
   '/api/session',
+  '/api/land',
   '/api/workspace',
   '/api/rewards',
   '/auth/discord',
@@ -14,11 +15,15 @@ export async function onRequest({ request, env }) {
     new Response('Glitch service unavailable', { status, headers: { 'Cache-Control': 'no-store' } })
   if (!routes.has(url.pathname)) return deny(404)
   const post = request.method === 'POST'
-  if (post && !['/api/workspace', '/api/rewards', '/auth/logout'].includes(url.pathname)) return deny(405)
+  if (post && !['/api/land', '/api/workspace', '/api/rewards', '/auth/logout'].includes(url.pathname))
+    return deny(405)
   if (!post && (request.method !== 'GET' || url.pathname === '/auth/logout')) return deny(405)
   if (url.search.length > 4096) return deny(414)
   if ((env.BACKEND_URL || backend).replace(/\/$/, '') !== backend) return deny(503)
-  const origin = request.headers.get('origin')
+  const source = request.headers.get('origin')
+  const embedded =
+    url.pathname === '/api/land' && /^https:\/\/\d{17,20}\.discordsays\.com$/.test(source || '')
+  const origin = embedded ? url.origin : source
   if ((origin !== null || request.method === 'POST') && origin !== url.origin) return deny(403)
   if (post) {
     const limit = url.pathname === '/api/workspace' ? 1048576 : 2048
@@ -35,7 +40,8 @@ export async function onRequest({ request, env }) {
     .split(';')
     .map((x) => x.trim())
     .filter((x) => /^__Host-glitch_(oauth|session)=/.test(x))
-  if (cookies.length) headers.set('cookie', cookies.join('; '))
+  if (embedded) headers.set('origin', url.origin)
+  if (!embedded && cookies.length) headers.set('cookie', cookies.join('; '))
   try {
     return await fetch(backend + url.pathname + url.search, {
       method: request.method,

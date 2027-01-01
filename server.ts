@@ -1,3 +1,4 @@
+import { plaza } from './land-server.ts'
 import { deployment } from './deployment.ts'
 import { usageGuard } from './usage.ts'
 import { switches } from './native.ts'
@@ -96,6 +97,7 @@ function duplicate(flow: Flow) {
       ))
   )
 }
+const land = plaza(guild, db, auth.resolve, bot.member, guard.allow)
 const server = createServer(async (req, res) => {
   const json = (code: number, value: unknown) => {
     res.writeHead(code, { 'Content-Type': 'application/json' })
@@ -135,6 +137,14 @@ const server = createServer(async (req, res) => {
   if (url === '/auth/discord' || url === '/auth/discord/callback') {
     if (!guard.allow('auth', 16)) return limited()
   }
+  if (url === '/api/land') {
+    if (!guard.allow('land', 120, 1000)) return limited()
+    try {
+      return await land(req, json)
+    } catch {
+      return json(400, 'Land request failed')
+    }
+  }
   if (url.startsWith('/api/') && !guard.allow('api', 120)) return limited()
   const state = async () =>
     json(200, {
@@ -146,7 +156,12 @@ const server = createServer(async (req, res) => {
     if (await auth.handle(req, res)) return
     const identity = url.startsWith('/api/') ? await auth.resolve(req).catch(() => null) : undefined
     if (identity === null) return json(503, 'Session temporarily unavailable. Please retry.')
-    const user = identity?.session ?? { configured: false, authenticated: false, owner: false, id: undefined }
+    const user = identity?.session ?? {
+      configured: false,
+      authenticated: false,
+      owner: false,
+      id: undefined,
+    }
     if (url === '/api/session' && req.method === 'GET') return json(200, user)
     if (url === '/api/rewards') {
       if (!user.owner && !user.authenticated) return json(401, 'Sign in to view rewards.')
