@@ -1,3 +1,4 @@
+import { framePacer } from './timing'
 import { Chess, type Square } from 'chess.js'
 import { useEffect, useRef, useState } from 'react'
 import type { Match } from '../../land-model'
@@ -128,6 +129,7 @@ export function Arcade({ game, p }: { game: string; p: Preferences }) {
     canvas.width = (720 * p.resolution) / 100
     canvas.height = (400 * p.resolution) / 100
     ctx.scale(p.resolution / 100, p.resolution / 100)
+    const pace = framePacer()
     let frame = 0,
       last = 0,
       time = 0,
@@ -219,7 +221,7 @@ export function Arcade({ game, p }: { game: string; p: Preferences }) {
     }
     function draw(t: number) {
       if (!over) frame = requestAnimationFrame(draw)
-      if (p.fps && last && t - last < 1000 / p.fps - 1) return
+      if (!pace(t, p.fps)) return
       const dt = Math.min(0.05, (t - (last || t)) / 1000)
       last = t
       if (started) time += dt

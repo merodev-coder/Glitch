@@ -1,3 +1,4 @@
+import { framePacer, frameBudget } from './timing'
 import { chart, drawRadar, miniChart } from './atlas'
 import { useEffect, useRef, useState } from 'react'
 import * as T from 'three'
@@ -68,7 +69,6 @@ export function Island(props: Props) {
       pitch = 0.235,
       zoom = 0,
       scale = 1,
-      fastWindows = 0,
       dy = 0,
       height = 0,
       frame = 0,
@@ -77,6 +77,8 @@ export function Island(props: Props) {
       frames = 0,
       nearest = -1,
       first = false
+    const pace = framePacer(),
+      budget = frameBudget()
     const pos = live.current.pos
     let previousX = pos.x,
       previousZ = pos.y
@@ -124,6 +126,8 @@ export function Island(props: Props) {
     function draw(t: number) {
       frame = requestAnimationFrame(draw)
       const { p, paused, me, players, measure } = live.current
+      if (document.hidden) return
+      budget.sample(t)
       if (paused && live.current.freeze) {
         reset()
         if (document.pointerLockElement === c) document.exitPointerLock()
@@ -132,14 +136,17 @@ export function Island(props: Props) {
         frames = 0
         return
       }
-      if (document.hidden || (p.fps && t - prev < 1000 / p.fps - 2.5)) return
+      if (!pace(t, p.fps)) return
       const dt = Math.min(0.08, (t - (prev || t)) / 1000)
       prev = t
       if (paused) {
         reset()
         if (document.pointerLockElement === c) document.exitPointerLock()
       }
-      if (!p.autoScale) scale = 1
+      if (!p.autoScale && scale !== 1) {
+        scale = 1
+        budget.reset()
+      }
       if (cam.fov !== p.fov) {
         cam.fov = p.fov
         cam.updateProjectionMatrix()
@@ -244,16 +251,17 @@ export function Island(props: Props) {
       }
       frames++
       if (t - epoch > 1000) {
-        measure(c.width + ' × ' + c.height + ' · ' + Math.round((frames * 1000) / (t - epoch)) + ' FPS')
-        if (p.autoScale && t - epoch < 1600 && !paused) {
-          const ratio = (frames * 1000) / (t - epoch) / Math.min(60, p.fps || 60)
-          fastWindows = ratio > 0.96 ? fastWindows + 1 : 0
-          if (ratio < 0.8) scale = Math.max(0.55, scale - 0.1)
-          if (fastWindows >= 4) {
-            scale = Math.min(1, scale + 0.05)
-            fastWindows = 0
-          }
-        }
+        const actual = (frames * 1000) / (t - epoch)
+        measure(
+          Math.round(actual) +
+            ' FPS · ' +
+            (1000 / actual).toFixed(1) +
+            ' ms · ' +
+            c.width +
+            ' × ' +
+            c.height,
+        )
+        if (p.autoScale && t - epoch < 1600 && !paused) scale = budget.update(actual, p.fps)
         frames = 0
         epoch = t
       }

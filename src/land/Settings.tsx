@@ -24,10 +24,19 @@ export const defaults = {
   contrast: false,
   keys: ['w', 'a', 's', 'd', 'n'],
 }
+const presets = [
+  { name: 'Battery saver', resolution: 50, fps: 30, autoScale: false, shadows: false, motion: false },
+  { name: 'Balanced', resolution: 80, fps: 60, autoScale: false, shadows: true, motion: true },
+  { name: 'High', resolution: 100, fps: 120, autoScale: false, shadows: true, motion: true },
+  { name: 'Ultimate FPS', resolution: 85, fps: 0, autoScale: true, shadows: false, motion: true },
+]
 export type Preferences = typeof defaults
 export function readPrefs() {
   try {
-    const prefs = { ...defaults, ...JSON.parse(localStorage.landPrefs || '{}') } as Preferences
+    const saved = JSON.parse(localStorage.landPrefs || '{}')
+    const prefs = { ...defaults, ...saved } as Preferences
+    // The original build persisted its 60 FPS default even without a settings change.
+    if (saved.autoScale === undefined && saved.fps === 60 && saved.resolution === 100) prefs.fps = 0
     if (!Array.isArray(prefs.keys) || prefs.keys.length !== 5) prefs.keys = defaults.keys.slice()
     if (prefs.keys.includes('m'))
       prefs.keys[prefs.keys.indexOf('m')] = ['n', 'b', 'k', 'j', 'l'].find(
@@ -104,7 +113,7 @@ export function Settings({
         {options ? (
           options.map((o) => (
             <button key={o} aria-pressed={o === v} onClick={() => update(o)}>
-              {k === 'fps' && o === 0 ? 'Max' : o}
+              {k === 'fps' && o === 0 ? 'Unlimited' : o}
             </button>
           ))
         ) : typeof v === 'boolean' ? (
@@ -150,21 +159,15 @@ export function Settings({
             <p>{stats} · island renderer</p>
             <div className="gl-row">
               <strong>Quality</strong>
-              {['Battery saver', 'Balanced', 'High', 'Ultimate FPS'].map((x, i) => (
+              {presets.map(({ name, ...values }) => (
                 <button
-                  key={x}
-                  onClick={() =>
-                    set({
-                      ...p,
-                      resolution: [50, 80, 100, 85][i],
-                      fps: [30, 60, 120, 0][i],
-                      autoScale: i === 3,
-                      shadows: i === 1 || i === 2,
-                      motion: i > 0,
-                    })
-                  }
+                  key={name}
+                  aria-pressed={Object.entries(values).every(
+                    ([key, value]) => p[key as keyof Preferences] === value,
+                  )}
+                  onClick={() => set({ ...p, ...values })}
                 >
-                  {x}
+                  {name}
                 </button>
               ))}
             </div>
@@ -176,8 +179,8 @@ export function Settings({
             {row('fps', 'Frame limit', [30, 60, 120, 0])}
             {row('autoScale', 'Dynamic resolution')}
             <p>
-              Max follows your display. Dynamic resolution lowers the 3D detail when frame times rise.
-              The map and menus stay sharp.
+              Unlimited renders every frame the browser offers. Dynamic resolution adjusts 3D detail to
+              keep up with your display.
             </p>
             {row('shadows', 'Shadows')}
             {row('motion', 'Particles & motion')}
