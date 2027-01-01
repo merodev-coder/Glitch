@@ -212,7 +212,10 @@ test(
     const url = process.env.REDIS_TEST_URL!
     assert.equal(new URL(url).hostname, '127.0.0.1')
     const { createClient } = await import('redis')
-    const db: import('redis').RedisClientType = createClient({ url, socket: { reconnectStrategy: false } })
+    const db: import('redis').RedisClientType = createClient({
+      url,
+      socket: { reconnectStrategy: false },
+    })
     await db.connect()
     t.after(() => db.destroy())
     const start = (member = true) => fixture('42', true, '42', member, () => db).auth
@@ -232,7 +235,11 @@ test(
     now = initial + 2 * 3600000
     await assert.rejects(start(false).resolve(reopen()), /membership/)
     assert.equal((await restarted.resolve(reopen())).session.authenticated, true)
-    now = initial + 31 * 86400000
+    for (const hours of [3, 24, 29 * 24 + 23]) {
+      now = initial + hours * 3600000
+      assert.equal((await start().resolve(reopen())).session.authenticated, true)
+    }
+    now = initial + 30 * 86400000
     assert.equal((await restarted.resolve(reopen())).session.authenticated, false)
     now = initial + 3 * 3600000
     const end = await route(restarted, request('/auth/logout', signed.cookie, 'POST', origin))

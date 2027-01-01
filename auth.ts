@@ -93,8 +93,18 @@ export function createAuth(
     // Recheck membership without extending the session or recreating a revoked key.
     if (isMember && Date.now() - record.checked >= 3600000) {
       if (!(await isMember(record.id))) throw new Error('Cannot verify membership')
-      record.checked = Date.now()
-      if (db && !(await db.set(key, JSON.stringify(record), { XX: true, KEEPTTL: true }))) return
+      const checked = Date.now()
+      if (checked >= record.expires) return
+      if (db) {
+        const updated = await db.set(key, JSON.stringify({ ...record, checked }), {
+          XX: true,
+          expiration: { type: 'PXAT', value: record.expires },
+        })
+        if (!updated) return
+      } else {
+        if (sessions.get(token) !== record) return
+        record.checked = checked
+      }
     }
     return record
   }

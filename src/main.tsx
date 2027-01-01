@@ -1,3 +1,4 @@
+import { restoreSession } from './restore-session'
 import { Mark } from './Pixel'
 import { createRoot } from 'react-dom/client'
 import { useState, useEffect, lazy, Suspense } from 'react'
@@ -44,17 +45,17 @@ function App() {
     report('')
   }
   useEffect(() => {
+    const controller = new AbortController()
     async function init() {
-      let res = await fetch('/api/session', { cache: 'no-store' })
-      for (const delay of [800, 1800, 3500]) {
-        if (res.status !== 503) break
-        await new Promise((done) => setTimeout(done, delay))
-        res = await fetch('/api/session', { cache: 'no-store' })
-      }
-      if (!res.ok) throw new Error()
-      const me: Session = await res.json()
+      const me = await restoreSession(controller.signal)
       session(me)
-      if (me.owner) await refresh()
+      if (me.owner) {
+        try {
+          await refresh()
+        } catch {
+          report('Your workspace is unavailable. Reload to try again.')
+        }
+      }
       setPending(false)
       if (me.authenticated || me.owner) {
         if (location.hash === '#dashboard') {
@@ -70,17 +71,28 @@ function App() {
                 body: JSON.stringify({ action: 'daily' }),
               }
             : {},
-        )
-        if (response.ok) onTheme((await response.json()).profile.theme)
+        ).catch(() => null)
+        if (response?.ok) {
+          const theme = (await response.json().catch(() => null))?.profile?.theme
+          if (theme) onTheme(theme)
+        }
       }
     }
     init()
       .catch(() => {
+        if (controller.signal.aborted) return
         setOffline(true)
-        report('Glitch could not reach the server. Wait a moment and reload.')
+        report('We couldn’t check your saved login. Reload to try again.')
       })
       .finally(() => setPending(false))
+    return () => controller.abort()
   }, [])
+  useEffect(() => {
+    if (!offline) return
+    const retry = () => location.reload()
+    window.addEventListener('online', retry)
+    return () => window.removeEventListener('online', retry)
+  }, [offline])
   function closeInfo() {
     explain(false)
     if (info && ['#discord-setup', '#auth-error'].includes(location.hash))
@@ -88,6 +100,7 @@ function App() {
   }
   function signIn() {
     if (pending) return
+    if (offline) return location.reload()
     if (user.configured) location.assign('/auth/discord')
     else explain(true)
   }
@@ -126,6 +139,7 @@ function App() {
           open={open}
           invite={data?.bot.invite}
           pending={pending}
+          offline={offline}
           login={user.login}
           signIn={signIn}
           signedOut={!user.owner && !user.authenticated}
