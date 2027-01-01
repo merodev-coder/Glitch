@@ -1,3 +1,4 @@
+import { festival } from './festival'
 import type { Landmark } from './atlas'
 import * as T from 'three'
 import { venues } from '../../land-model'
@@ -38,7 +39,7 @@ export function world(scene: T.Scene) {
   sun.shadow.normalBias = 0.07
   sun.shadow.bias = -0.0004
   scene.add(sun.target)
-  scene.fog = new T.FogExp2(0xc3dbff, 0.0072)
+  scene.fog = new T.FogExp2(0xc3dbff, 0.0062)
   const sky = new T.Mesh(
     new T.SphereGeometry(480, 24, 16),
     new T.ShaderMaterial({
@@ -47,7 +48,7 @@ export function world(scene: T.Scene) {
       vertexShader:
         'varying float h; void main(){h=normalize(position).y;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
       fragmentShader:
-        'varying float h; void main(){gl_FragColor=vec4(mix(vec3(.88,.91,1.),vec3(.25,.57,.99),smoothstep(.0,.52,h)),1.);}',
+        'varying float h; void main(){gl_FragColor=vec4(mix(vec3(.88,.91,1.),vec3(.17,.46,.94),smoothstep(.0,.52,h)),1.);}',
     }),
   )
   scene.add(sky)
@@ -172,6 +173,14 @@ export function world(scene: T.Scene) {
     }
     piece(stone, 0, h / 2, 0, w, h, 9)
     piece(c, 0, h + 0.25, 0, w + 0.8, 0.65, 9.7)
+    piece(0xfff4dd, 0, h - 0.25, 0, w + 0.42, 0.35, 9.5)
+    piece(0x443348, 0, 5.16, 4.62, w, 0.34, 0.37)
+    for (const side of [-1, 1]) {
+      piece(0xfff4dc, side * 5.23, h / 2, 4.6, 0.45, h, 0.5)
+      piece(0x56353b, side * 3.54, 1.02, 4.91, 3.65, 0.48, 0.9)
+      for (let i = -2; i <= 2; i++)
+        piece(i % 2 ? 0xff909e : 0x3eb776, side * 3.54 + 0.67 * i, 1.35, 4.98, 0.62, 0.32, 0.65)
+    }
     piece(ink, 0, 0.42, 0, w, 0.8, 9.1)
     piece(ink, 0, 2, 4.54, 2.25, 4, 0.2)
     for (const u of [-3.55, 3.55]) {
@@ -210,6 +219,27 @@ export function world(scene: T.Scene) {
       dx = Math.cos(a),
       dz = -Math.sin(a)
     add(0xe3caaa, v.x / 2, 0.008 + i * 0.004, v.z / 2, 15, 0.02, r, a)
+    // A colour-coded string of lanterns marks each road out of the plaza.
+    for (const distance of [44, r - 34]) {
+      for (const side of [-1, 1]) {
+        const x = (distance * v.x) / r + side * 6.7 * dx,
+          z = (distance * v.z) / r + side * 6.7 * dz
+        add(ink, x, 4.6, z, 0.23, 9.2, 0.23)
+        add(gold, x, 9.2, z, 0.55, 0.55, 0.55, 0, 3)
+        block(x, z, 0.25)
+      }
+      for (let k = -20; k <= 20; k++) {
+        const d = k * 0.335,
+          h = 7.1 + 1.85 * (k / 20) ** 2
+        const x = (distance * v.x) / r + d * dx,
+          z = (distance * v.z) / r + d * dz
+        add(ink, x, h, z, 0.36, 0.11, 0.11, a)
+        if (k % 4 === 0) {
+          add(k % 8 ? v.color : gold, x, h - 0.55, z, 0.68, 0.94, 0.68, a, 3)
+          add(ink, x, h - 1, z, 0.4, 0.16, 0.4, a)
+        }
+      }
+    }
     for (const side of [-1, 1]) {
       add(v.color, v.x / 2 + side * 6.7 * dx, 0.04, v.z / 2 + side * 6.7 * dz, 0.26, 0.05, r, a)
       for (let d = 42; d < r - 30; d += 16) {
@@ -263,17 +293,43 @@ export function world(scene: T.Scene) {
   // Central promenade
   for (const [i, c] of [ink, gold, 0xc69c91, 0xffe1bc, 0xe4bba8, 0xfce1c5].entries())
     disc(c, 0, 0, [81, 80, 79, 76, 56, 54][i], 0.09 + i * 0.011)
+  // Concentric paving, with a mosaic border at each entrance.
+  for (const radius of [11, 14, 17, 20, 23, 27, 30, 34, 38]) {
+    for (let i = 0; i < 80; i++) {
+      const a = (i * tau) / 80
+      add(
+        radius === 27 ? ink : 0xd4a681,
+        Math.sin(a) * radius,
+        0.152,
+        Math.cos(a) * radius,
+        (radius * tau) / 80 + 0.03,
+        0.012,
+        radius === 27 ? 0.18 : 0.052,
+        a,
+      )
+    }
+  }
   for (let i = 0; i < 40; i++) {
     const a = (i * tau) / 40,
       x = Math.sin(a),
       z = Math.cos(a)
     add(0xc09a86, x * 32, 0.151, z * 32, 0.07, 0.012, 8, a)
     add(0xe6b987, x * 18, 0.151, z * 18, 0.055, 0.012, 17, a)
+    add(ink, x * 25, 0.156, z * 25, 1.34, 0.033, 1.34, a + 0.785)
     add(gold, x * 25, 0.16, z * 25, 1, 0.035, 1, a + 0.785)
     if (venues.some((v) => (v.x * x + v.z * z) / Math.hypot(v.x, v.z) > 0.943)) continue
     if (i === 0) continue // Keep the spawn and default camera sightline clear.
-    const r = 36
-    if (i % 2 === 0) lamp(x * 31, z * 31)
+    const r = i === 1 || i === 39 ? 43 : 36
+    if (r === 43) lamp(x * 39, z * 39)
+    else if (i % 2 === 0) lamp(x * 31, z * 31)
+    else {
+      for (const side of [-1, 1])
+        add(ink, x * 30.5 + side * z * 1.5, 0.53, z * 30.5 - side * x * 1.5, 0.28, 0.77, 1.25, a)
+      for (const side of [-1, 0, 1])
+        add(0xb16339, x * (30.5 + side * 0.4), 0.91, z * (30.5 + side * 0.4), 4, 0.16, 0.37, a)
+      add(0xa85b35, x * 31.16, 1.38, z * 31.16, 4, 0.78, 0.19, a)
+      block(x * 30.5, z * 30.5, 2.25)
+    }
     add(0xae877a, x * r, 0.61, z * r, 5.3, 1, 4.8, a)
     add(0xffedc7, x * r, 1.15, z * r, 5.57, 0.24, 5, a)
     add(0x42b16f, x * r, 1.32, z * r, 5.1, 0.35, 4.5, a)
@@ -291,7 +347,7 @@ export function world(scene: T.Scene) {
         a,
         3,
       )
-    if (i % 2)
+    if (i % 2 && r === 36)
       shop(x * 49, z * 49, [0xff597e, teal, 0xac79ff, gold][i % 4], a + Math.PI, 10 + rand() * 11)
   }
   for (const s of [-1, 1]) tower(s * 10, -40, 18, 0x6654ce)
@@ -306,6 +362,15 @@ export function world(scene: T.Scene) {
   disc(ink, 0, 0, 6, 1.6)
   disc(gold, 0, 0, 5, 1.78)
   block(0, 0, 16)
+  for (let i = 0; i < 36; i++) {
+    const a = (i * tau) / 36
+    add(i % 3 ? 0xfbe8ce : 0xffc94b, 8.54 * Math.sin(a), 1.03, 8.54 * Math.cos(a), 1.42, 0.26, 0.88, a)
+    if (i % 3 === 0) {
+      add(ink, 8.68 * Math.sin(a), 0.77, 8.68 * Math.cos(a), 0.68, 0.68, 0.68, a + 0.78)
+      add(teal, 8.83 * Math.sin(a), 0.77, 8.83 * Math.cos(a), 0.61, 0.43, 0.61, a + 0.78)
+    }
+  }
+  const animateFestival = festival(scene)
   const mat = new T.MeshLambertMaterial()
   for (const g of groups.values()) {
     const mesh = new T.InstancedMesh(forms[g.form], mat, g.matrices.length)
@@ -325,7 +390,7 @@ export function world(scene: T.Scene) {
   scene.add(gem)
   const rings = [0x52ffff, 0xff95ff, 0xffffff].map((color, i) => {
     const m = new T.Mesh(
-      new T.TorusGeometry(5 + i * 0.66, 0.087, 6, 72),
+      new T.TorusGeometry(5 + i * 0.66, 0.105, 6, 72),
       new T.MeshBasicMaterial({ color }),
     )
     m.position.y = 6.5
@@ -337,6 +402,7 @@ export function world(scene: T.Scene) {
     obstacles,
     marks,
     animate(t: number, x: number, z: number) {
+      animateFestival(t, x, z)
       sky.position.set(x, 0, z)
       sun.position.set(x - 35, 65, z + 30)
       sun.target.position.set(x, 0, z)
