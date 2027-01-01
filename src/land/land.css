@@ -13,7 +13,7 @@
   content: '';
   position: absolute;
   inset: -50px;
-  background: center/cover url(/land.png);
+  background: #a3bdee;
   filter: blur(38px) brightness(0.44);
   z-index: -1;
 }
@@ -477,5 +477,108 @@
     bottom: 9vh;
     left: 50%;
     transform: translateX(-50%);
+  }
+}
+
+.gl-world {
+  width: 100vw;
+  height: 100dvh;
+  display: block;
+  touch-action: none;
+  cursor: grab;
+}
+.gl-world:active {
+  cursor: grabbing;
+}
+.gl-land .gl-map,
+.gl-land .gl-play,
+.gl-land .gl-view,
+.gl-error {
+  position: absolute;
+  background: #101016e6;
+  color: white;
+  border: 1px solid #ffffff70;
+  z-index: 90;
+}
+.gl-land .gl-map {
+  left: 2vw;
+  bottom: 20px;
+  flex-direction: column;
+  padding: 6px;
+  border-radius: 10px;
+  font-size: 12px;
+}
+.gl-map canvas {
+  width: clamp(95px, 12vw, 158px);
+  aspect-ratio: 1;
+  background: repeating-linear-gradient(#fff1 0 1px, transparent 1px 8px);
+}
+.gl-land .gl-view {
+  right: 2vw;
+  bottom: 20px;
+}
+.gl-land .gl-play {
+  bottom: 15%;
+  padding: 14px 25px;
+  box-shadow: 0 0 24px #fff8;
+}
+.gl-preview {
+  width: 100%;
+  aspect-ratio: 1;
+  touch-action: none;
+}
+.gl-land .gl-pad button:last-child {
+  grid-column: 1/4;
+}
+.gl-land .gl-pad {
+  bottom: 62px;
+  left: 12px;
+  transform: none;
+}
+@media (max-width: 1060px) {
+  .gl-dock span {
+    display: none;
+  }
+}
+@media (max-width: 720px), (max-height: 520px) {
+  .gl-land .gl-map {
+    top: 53px;
+    bottom: auto;
+    left: 10px;
+    padding: 3px;
+    font-size: 10px;
+  }
+  .gl-map canvas {
+    width: 76px;
+  }
+  .gl-hud b,
+  .gl-hud small {
+    display: none;
+  }
+  .gl-land .gl-view {
+    top: 54px;
+    bottom: auto;
+    font-size: 11px;
+  }
+  .gl-preview {
+    max-width: 125px;
+  }
+  .gl-land .gl-play {
+    right: 12px;
+    bottom: 64px;
+  }
+  .gl-land .gl-stats {
+    top: 6px;
+    left: 20%;
+  }
+}
+@media (max-height: 520px) {
+  .gl-map canvas {
+    width: 52px;
+  }
+  .gl-land .gl-pad {
+    bottom: 8px;
+    scale: 0.75;
+    transform-origin: bottom left;
   }
 }

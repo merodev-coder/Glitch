@@ -3,7 +3,7 @@ import { Settings, readPrefs, tone } from './Settings'
 import { Closet } from './Avatar'
 import { Island } from './Island'
 import { Arcade, Board } from './Games'
-import { empty, games, item, type Snapshot, type Wallet } from '../../land-model'
+import { empty, games, venues, item, type Snapshot, type Wallet } from '../../land-model'
 import { Mark } from '../Pixel'
 import { Settings2, Shirt, Users, Volume2, VolumeX, Headphones, Gamepad2 } from 'lucide-react'
 import './land.css'
@@ -14,7 +14,7 @@ const demo = (): Snapshot => {
     wallet = JSON.parse(localStorage.landDemo) || wallet
   } catch {}
   return {
-    me: { id: 'demo', name: 'Guest', x: 50, y: 59, game: '', look: wallet.look },
+    me: { id: 'demo', name: 'Guest', x: 0, y: 24, game: '', look: wallet.look },
     wallet,
     players: [],
   }
@@ -54,7 +54,7 @@ export default function Land() {
     [stats, measure] = useState(''),
     [status, report] = useState('Connecting…'),
     [muted, mute] = useState(false)
-  const pos = useRef({ x: 50, y: 59 }).current,
+  const pos = useRef({ x: 0, y: 24 }).current,
     lock = useRef(false)
   const pending = useRef<Record<string, string | boolean>[]>([])
   const game = games.includes(panel) ? panel : ''
@@ -69,7 +69,15 @@ export default function Land() {
         set(s)
         report('')
       })
-      .catch((e) => report(e.message === '401' ? 'Solo demo' : 'Offline demo'))
+      .catch((e) =>
+        report(
+          e.message === '409'
+            ? 'Land full · Solo demo'
+            : e.message === '401'
+              ? 'Solo demo'
+              : 'Offline demo',
+        ),
+      )
   }, [pos])
   useEffect(() => {
     if (!data.token) return
@@ -94,7 +102,7 @@ export default function Land() {
       } finally {
         if (action) lock.current = false
       }
-      if (alive) timer = window.setTimeout(tick, 650)
+      if (alive) timer = window.setTimeout(tick, document.hidden ? 5000 : 720 + Math.random() * 120)
     }
     timer = window.setTimeout(tick, 300)
     return () => {
@@ -161,17 +169,17 @@ export default function Land() {
         enter={open}
         pos={pos}
         measure={measure}
+        switchView={() =>
+          prefs({ ...p, camera: p.camera === 'First person' ? 'Third person' : 'First person' })
+        }
       />
-      <div className="gl-mobile">
-        <Mark /> GLITCH LAND<small>{status || 'Server plaza'} · Tap a venue to play</small>
-      </div>
       <div className="gl-hud">
         <button onClick={() => show('Players')}>
           <Mark /> <b>GLITCH LAND</b> <small>{status || 'Online'}</small>
         </button>
         <button onClick={() => show('Players')} aria-label="Players">
           <Users />
-          {data.players.length + 1}
+          {data.count ?? 1} / 300
         </button>
         <button onClick={() => show('Wardrobe')} aria-label="Wardrobe">
           <Shirt />
@@ -189,7 +197,7 @@ export default function Land() {
         <button onClick={() => show('Games')}>
           <Gamepad2 /> Games
         </button>
-        <span>Click to walk · Pick a venue to play</span>
+        <span>WASD move · Drag to look · Shift sprint · Space jump</span>
         <button onClick={() => show('Players')}>
           <Headphones /> Voice
         </button>
@@ -239,10 +247,39 @@ export default function Land() {
                     </a>
                   </>
                 )}
+                <p>Nearby players · up to 32 shown</p>
                 {[data.me, ...data.players].map((v) => (
                   <div className="gl-row" key={v.id}>
                     {v.name} · {v.game || 'Plaza'}
                   </div>
+                ))}
+              </>
+            ) : panel === 'Travel' ? (
+              <>
+                <p>Choose a destination. Walk onto its colored plaza to play.</p>
+                <button
+                  className="gl-option"
+                  onClick={() => {
+                    Object.assign(pos, { x: 0, y: 24, heading: Math.PI })
+                    open('')
+                  }}
+                >
+                  Central plaza
+                </button>
+                {venues.map((v, i) => (
+                  <button
+                    key={v.label}
+                    className="gl-option"
+                    onClick={() => {
+                      Object.assign(pos, { x: v.x, y: v.z, heading: Math.PI })
+                      open('')
+                    }}
+                  >
+                    <b>
+                      {i + 1} · {v.label}
+                    </b>
+                    <span>{games[i]} ↗</span>
+                  </button>
                 ))}
               </>
             ) : panel === 'Games' ? (

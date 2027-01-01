@@ -1,213 +1,309 @@
 import { useEffect, useRef, useState } from 'react'
-import { games, type Player } from '../../land-model'
-import { Avatar } from './Avatar'
+import * as T from 'three'
+import { edge, games, venues, type Player } from '../../land-model'
 import { gamepad, type Preferences } from './Settings'
-const doors = [
-  [21, 38],
-  [50, 24],
-  [79, 37],
-  [76, 76],
-  [24, 78],
-]
-const labels = ['Turbo Ridge', 'Crown Keep', 'Pulse Range', 'Eight Ball', 'Neon XO']
-export function Island({
-  p,
-  me,
-  players,
-  paused,
-  enter,
-  pos,
-  measure,
-}: {
+import { world, sign, dispose } from './world'
+import { rig } from './rig'
+type Position = { x: number; y: number; heading?: number }
+type Props = {
   p: Preferences
   me: Player
   players: Player[]
   paused: boolean
   enter: (s: string) => void
-  pos: { x: number; y: number }
+  pos: Position
   measure: (s: string) => void
-}) {
-  const scene = useRef<HTMLDivElement>(null),
-    canvas = useRef<HTMLCanvasElement>(null)
-  const goal = useRef<number[]>([]),
-    keys = useRef(new Set<string>()),
-    destination = useRef('')
-  const [, redraw] = useState(0),
-    [walk, walking] = useState(false)
+  switchView: () => void
+}
+const clamp = T.MathUtils.clamp
+export function Island(props: Props) {
+  const live = useRef(props)
+  live.current = props
+  const canvas = useRef<HTMLCanvasElement>(null),
+    mini = useRef<HTMLCanvasElement>(null),
+    keys = useRef(new Set<string>())
+  const [near, setNear] = useState(-1),
+    [error, fail] = useState(false)
+  const { p, paused } = props
   const pad = p.touch === 'On' || (p.touch === 'Auto' && matchMedia('(pointer:coarse)').matches)
   useEffect(() => {
     const c = canvas.current!,
-      ctx = c.getContext('2d')!,
-      el = scene.current!
-    const art = new Image()
-    art.src = '/land.png'
-    const base = document.createElement('canvas')
-    let frame = 0,
+      map = mini.current!.getContext('2d')!,
+      pressed = keys.current
+    let renderer: T.WebGLRenderer
+    try {
+      renderer = new T.WebGLRenderer({
+        canvas: c,
+        antialias: true,
+        alpha: false,
+        powerPreference: 'high-performance',
+      })
+    } catch {
+      fail(true)
+      return
+    }
+    const scene = new T.Scene(),
+      cam = new T.PerspectiveCamera(63, 1, 0.06, 600),
+      city = world(scene)
+    renderer.shadowMap.type = T.PCFShadowMap
+    const actors = new Map<
+      string,
+      { model: ReturnType<typeof rig>; label: ReturnType<typeof sign>; key: string }
+    >()
+    function drop(id: string) {
+      const a = actors.get(id)!
+      a.label.removeFromParent()
+      dispose(a.label)
+      a.model.dispose()
+      actors.delete(id)
+    }
+    let yaw = 0,
+      pitch = 0.235,
+      zoom = 7,
+      dy = 0,
+      height = 0,
+      frame = 0,
       prev = 0,
       epoch = performance.now(),
-      frames = 0
-    const pressed = keys.current
+      frames = 0,
+      nearest = -1,
+      first = false
+    let drag: { x: number; y: number } | null = null
+    const pos = live.current.pos
+    let previousX = pos.x,
+      previousZ = pos.y
     function down(e: KeyboardEvent) {
-      pressed.add(e.key.toLowerCase())
+      if (live.current.paused) return
+      const k = e.key.toLowerCase()
+      if (k === 'v' && !e.repeat) live.current.switchView()
+      if (k === 'e' && nearest >= 0) live.current.enter(games[nearest])
+      if (k === ' ') e.preventDefault()
+      pressed.add(k)
     }
     function up(e: KeyboardEvent) {
       pressed.delete(e.key.toLowerCase())
     }
-    function clear() {
+    function reset() {
       pressed.clear()
+      drag = null
+    }
+    function look(dx: number, dy: number) {
+      const scale = live.current.p.sensitivity * 0.00009
+      yaw -= dx * scale
+      pitch = clamp(pitch + dy * scale, first ? -1.35 : -0.06, 1.18)
+    }
+    c.onpointerdown = (e) => {
+      drag = { x: e.clientX, y: e.clientY }
+      c.setPointerCapture(e.pointerId)
+    }
+    c.onpointermove = (e) => {
+      if (document.pointerLockElement === c) look(e.movementX, e.movementY)
+      else if (drag) {
+        look(e.clientX - drag.x, e.clientY - drag.y)
+        drag = { x: e.clientX, y: e.clientY }
+      }
+    }
+    c.onlostpointercapture = () => (drag = null)
+    c.ondblclick = () => {
+      if (c.requestPointerLock) c.requestPointerLock()?.catch(() => {})
+    }
+    c.onwheel = (e) => {
+      zoom = clamp(zoom + e.deltaY * 0.008, 3, 14)
+    }
+    function blocked(x: number, z: number) {
+      return city.obstacles.some((o) => Math.abs(x - o.x) < o.w && Math.abs(z - o.z) < o.d)
     }
     function draw(t: number) {
       frame = requestAnimationFrame(draw)
-      if (t - prev < 1000 / p.fps - 2) return
-      const dt = Math.min(0.06, (t - (prev || t)) / 1000)
+      const { p, paused, me, players, measure } = live.current
+      if (t - prev < 1000 / p.fps - 2.5) return
+      const dt = Math.min(0.08, (t - (prev || t)) / 1000)
       prev = t
-      const width = Math.round(((el.clientWidth * p.resolution) / 100) * Math.min(2, devicePixelRatio))
-      if (c.width !== width) {
-        c.width = width
-        c.height = (width * 9) / 16
+      if (paused) {
+        reset()
+        if (document.pointerLockElement === c) document.exitPointerLock()
       }
-      if (art.naturalWidth) {
-        if (base.width !== c.width || base.height !== c.height) {
-          base.width = c.width
-          base.height = c.height
-          base.getContext('2d')!.drawImage(art, 0, 0, c.width, c.height)
-        }
-        ctx.drawImage(base, 0, 0)
-        if (p.motion) {
-          ctx.save()
-          ctx.scale(c.width / 1600, c.height / 900)
-          ctx.globalCompositeOperation = 'lighter'
-          for (let i = 1; i <= 84; i++) {
-            const x = ((i * 137) % 1600) + 12 * Math.sin(t / 1300 + i),
-              y = 900 - ((t * 0.019 + i * 73) % 900)
-            ctx.fillStyle = 'rgba(255,219,158,' + (0.45 + 0.42 * Math.sin(t / 520 + i)) + ')'
-            ctx.beginPath()
-            ctx.arc(x, y, 1 + (i % 3), 0, 7)
-            ctx.fill()
-          }
-          ctx.translate(800, 393)
-          ctx.rotate(t * 0.0006)
-          ctx.strokeStyle = '#fbaeff'
-          ctx.lineWidth = 3
-          ctx.shadowBlur = 15
-          ctx.shadowColor = '#d62aff'
-          ctx.beginPath()
-          ctx.ellipse(0, 0, 42, 15, 0, 0, 6.28)
-          ctx.stroke()
-          ctx.restore()
-        }
+      const w = c.clientWidth,
+        h = c.clientHeight,
+        dpr = (Math.min(1.5, devicePixelRatio) * p.resolution) / 100
+      if (c.width !== Math.floor(w * dpr) || c.height !== Math.floor(h * dpr)) {
+        renderer.setSize(Math.floor(w * dpr), Math.floor(h * dpr), false)
+        cam.aspect = w / h
+        cam.updateProjectionMatrix()
       }
+      if (first !== (p.camera === 'First person')) {
+        first = !first
+        pitch = first ? 0.02 : 0.235
+      }
+      renderer.shadowMap.enabled = p.shadows
+      if (Math.hypot(pos.x - previousX, pos.y - previousZ) > 12) {
+        yaw = pos.y > 80 ? Math.PI : 0
+        pitch = first ? 0.02 : 0.22
+      }
+      previousX = pos.x
+      previousZ = pos.y
+      const held = (i: number) =>
+        Number(pressed.has(p.keys[i]) || pressed.has('arrow' + ['up', 'left', 'down', 'right'][i]))
+      const [a, b] = paused ? [0, 0] : gamepad(p)
+      const forward = held(0) - held(2) - b,
+        side = held(3) - held(1) + a
+      const vx = side * Math.cos(yaw) - forward * Math.sin(yaw),
+        vz = -forward * Math.cos(yaw) - side * Math.sin(yaw)
+      const speed = Math.hypot(vx, vz),
+        dist = ((pressed.has('shift') ? 16 : 9) * dt) / Math.max(speed, 1)
+      if (pressed.has(' ') && height === 0) dy = 9
+      dy -= 25 * dt
+      height = Math.max(0, height + dy * dt)
+      if (speed) {
+        if (!blocked(pos.x + dist * vx, pos.y)) pos.x = clamp(pos.x + dist * vx, -edge, edge)
+        if (!blocked(pos.x, pos.y + dist * vz)) pos.y = clamp(pos.y + dist * vz, -edge, edge)
+        pos.heading = Math.atan2(vx, vz)
+      }
+      if (first) pos.heading = yaw + Math.PI
+      const n = venues.findIndex((v) => Math.hypot(pos.x - v.x, pos.y - v.z) < 10)
+      if (n !== nearest) {
+        nearest = n
+        setNear(n)
+      }
+      const behindX = Math.sin(yaw) * Math.cos(pitch),
+        behindZ = Math.cos(yaw) * Math.cos(pitch)
+      let back = first ? 0 : zoom + (w < h ? 2 : 0)
+      for (let f = 0.3; f < back; f += 0.28)
+        if (blocked(pos.x + behindX * f, pos.y + behindZ * f)) {
+          back = Math.max(0.2, f - 0.35)
+          break
+        }
+      cam.position.set(
+        pos.x + behindX * back,
+        2.42 + height + Math.sin(pitch) * back,
+        pos.y + behindZ * back,
+      )
+      cam.rotation.set(-pitch, yaw, 0, 'YXZ')
+      const people = [me, ...players.slice(0, p.resolution <= 55 ? 12 : 32)]
+      for (const id of actors.keys()) if (!people.some((q) => q.id === id)) drop(id)
+      for (const person of people) {
+        const own = person === me,
+          v = own ? pos : person,
+          key = JSON.stringify(person.look)
+        let actor = actors.get(person.id)
+        if (!actor || actor.key !== key) {
+          if (actor) drop(person.id)
+          actor = { model: rig(person.look), label: sign(person.name), key }
+          actor.model.root.position.set(v.x, 0.16, v.y)
+          actor.model.root.rotation.y = v.heading ?? Math.PI
+          scene.add(actor.model.root, actor.label)
+          actors.set(person.id, actor)
+        }
+        const { model, label } = actor,
+          r = model.root
+        const distance = Math.hypot(v.x - r.position.x, v.y - r.position.z)
+        const k = own || distance > 18 ? 1 : 1 - Math.exp(-dt * 5)
+        r.position.x += (v.x - r.position.x) * k
+        r.position.z += (v.y - r.position.z) * k
+        r.position.y = 0.16 + (own ? height : 0)
+        r.visible = !own || back > (w < h ? 4 : 2.9)
+        const angle = (v.heading ?? Math.PI) - r.rotation.y
+        r.rotation.y += Math.atan2(Math.sin(angle), Math.cos(angle)) * Math.min(1, dt * 14)
+        model.pose(
+          p.motion ? t * 0.001 : 0,
+          p.motion && (own ? speed > 0.1 : distance > 0.12),
+          own && height > 0,
+        )
+        label.visible = p.tags && !own && r.position.distanceTo(cam.position) < 35
+        label.position.copy(r.position)
+        label.position.y += 3.65
+        label.scale.setScalar(0.25)
+        label.quaternion.copy(cam.quaternion)
+      }
+      city.animate(p.motion ? t * 0.001 : 1, pos.x, pos.y)
+      renderer.render(scene, cam)
+      map.clearRect(0, 0, 200, 200)
+      map.lineWidth = 4
+      map.font = 'bold 16px monospace'
+      map.textAlign = 'center'
+      for (const [i, v] of venues.entries()) {
+        const x = 100 + v.x * 0.43,
+          z = 100 + v.z * 0.43
+        map.strokeStyle = '#ffffff66'
+        map.beginPath()
+        map.moveTo(100, 100)
+        map.lineTo(x, z)
+        map.stroke()
+        map.fillStyle = '#' + v.color.toString(16).padStart(6, '0')
+        map.beginPath()
+        map.arc(x, z, 14, 0, 7)
+        map.fill()
+        map.fillStyle = 'white'
+        map.fillText(String(i + 1), x, z + 6)
+      }
+      for (const v of players) map.fillRect(98 + v.x * 0.43, 98 + v.y * 0.43, 4, 4)
+      map.save()
+      map.translate(100 + pos.x * 0.43, 100 + pos.y * 0.43)
+      map.rotate(-yaw)
+      map.fillStyle = '#fff'
+      map.beginPath()
+      map.moveTo(0, -10)
+      map.lineTo(7, 8)
+      map.lineTo(0, 5)
+      map.lineTo(-7, 8)
+      map.fill()
+      map.restore()
       frames++
-      if (t - epoch >= 1000) {
+      if (t - epoch > 1000) {
         measure(c.width + ' × ' + c.height + ' · ' + Math.round((frames * 1000) / (t - epoch)) + ' FPS')
         frames = 0
         epoch = t
       }
-      if (paused) return
-      const held = (i: number) =>
-        Number(pressed.has(p.keys[i]) || pressed.has('arrow' + ['up', 'left', 'down', 'right'][i]))
-      const [a, b] = gamepad(p)
-      let dx = held(3) - held(1) + a,
-        dy = held(2) - held(0) + b
-      const manual = !!(dx || dy)
-      if (manual) {
-        goal.current = []
-        destination.current = ''
-      } else if (goal.current.length) {
-        dx = goal.current[0] - pos.x
-        dy = (goal.current[1] - pos.y) * 0.6
-      }
-      const d = Math.hypot(dx, dy)
-      walking(!!d)
-      if (!d && !goal.current.length) return
-      if (!manual && d < 0.75) {
-        goal.current = []
-        walking(false)
-        if (destination.current) {
-          enter(destination.current)
-          destination.current = ''
-        }
-        return
-      }
-      const f = manual ? (dt * 24) / Math.max(1, d) : Math.min(1, (dt * 24) / d)
-      pos.x = Math.min(83, Math.max(17, pos.x + dx * f))
-      pos.y = Math.min(80, Math.max(22, pos.y + (dy * f) / 0.6))
-      redraw((v) => v + 1)
     }
     window.addEventListener('keydown', down)
     window.addEventListener('keyup', up)
-    window.addEventListener('blur', clear)
+    window.addEventListener('blur', reset)
     frame = requestAnimationFrame(draw)
     return () => {
       cancelAnimationFrame(frame)
-      clear()
       window.removeEventListener('keydown', down)
       window.removeEventListener('keyup', up)
-      window.removeEventListener('blur', clear)
+      window.removeEventListener('blur', reset)
+      for (const id of actors.keys()) drop(id)
+      dispose(scene)
+      city.sun.shadow.dispose()
+      renderer.dispose()
     }
-  }, [p, paused, pos, measure, enter])
+  }, [])
   return (
     <>
-      <div ref={scene} className="gl-scene">
-        <canvas
-          ref={canvas}
-          onPointerDown={(e) => {
-            const r = e.currentTarget.getBoundingClientRect()
-            goal.current = [
-              Math.min(83, Math.max(17, ((e.clientX - r.left) / r.width) * 100)),
-              Math.min(80, Math.max(22, ((e.clientY - r.top) / r.height) * 100)),
-            ]
-            destination.current = ''
-          }}
-        />
-        {doors.map(([x, y], i) => (
-          <button
-            className="gl-door"
-            key={i}
-            style={{ left: x + '%', top: y + '%' }}
-            onClick={() => {
-              goal.current = [x, y]
-              destination.current = games[i]
-            }}
-          >
-            <small>0{i + 1}</small> {labels[i]} <span>↗</span>
-          </button>
-        ))}
-        {[...players, me].map((w) => {
-          const own = me.id === w.id,
-            o = own ? pos : w
-          return (
-            <div
-              key={w.id}
-              className={'gl-player ' + (own ? 'mine' : 'peer')}
-              style={{ left: o.x + '%', top: o.y + '%', zIndex: Math.round(o.y) }}
-            >
-              {p.tags && (
-                <span>
-                  {own ? 'You' : w.name}
-                  {w.game ? ' · ' + w.game : ''}
-                </span>
-              )}
-              <Avatar look={w.look} walk={own && walk && p.motion} />
-              {p.shadows && <i />}
-            </div>
-          )
-        })}
-      </div>
+      <canvas className="gl-world" ref={canvas} />
+      {error && (
+        <p className="gl-error">
+          Enable hardware acceleration for the 3D plaza. Games are still available below.
+        </p>
+      )}
+      <button className="gl-map" aria-label="Travel map" onClick={() => props.enter('Travel')}>
+        <canvas width="200" height="200" ref={mini} />
+        <span>Travel ↗</span>
+      </button>
+      <button className="gl-view" onClick={props.switchView}>
+        {p.camera} · V
+      </button>
+      {near >= 0 && (
+        <button className="gl-play" onClick={() => props.enter(games[near])}>
+          E · Play {games[near]}
+        </button>
+      )}
       {pad && !paused && (
         <div
           className="gl-pad"
           style={{ opacity: p.opacity / 100, gridTemplateColumns: 'repeat(3,' + p.size + 'px)' }}
         >
-          {['↑', '←', '↓', '→'].map((a, i) => (
+          {['↑', '←', '↓', '→', 'Jump'].map((a, i) => (
             <button
               key={i}
               style={{ height: p.size }}
               onPointerDown={(e) => {
                 e.currentTarget.setPointerCapture(e.pointerId)
-                keys.current.add(p.keys[i])
+                keys.current.add(i === 4 ? ' ' : p.keys[i])
               }}
-              onLostPointerCapture={() => keys.current.delete(p.keys[i])}
+              onLostPointerCapture={() => keys.current.delete(i === 4 ? ' ' : p.keys[i])}
             >
               {a}
             </button>
