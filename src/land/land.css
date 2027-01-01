@@ -604,3 +604,230 @@
 .gl-link [role='alert'] {
   color: #922514;
 }
+.gl-land .gl-map {
+  overflow: hidden;
+  background: #111416;
+  box-shadow: 0 5px 18px #0d122246;
+  gap: 5px;
+  padding: 4px 4px 7px;
+  touch-action: manipulation;
+}
+.gl-map canvas {
+  border-radius: 6px;
+  width: clamp(124px, 13vw, 184px);
+}
+.gl-map kbd {
+  border: 1px solid #ffffff75;
+  border-radius: 4px;
+  padding: 0 4px;
+  color: white;
+}
+.gl-map span {
+  font-weight: 650;
+}
+.gl-window.atlas-window {
+  width: min(984px, 96vw);
+  padding: clamp(14px, 2vw, 24px);
+}
+.gl-atlas {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(235px, 0.56fr);
+  gap: 20px;
+  align-items: center;
+}
+.atlas-chart {
+  position: relative;
+  overflow: hidden;
+  border-radius: 9px;
+  box-shadow: 0 2px 6px #14182725;
+}
+.atlas-chart canvas {
+  width: 100%;
+  display: block;
+}
+.atlas-north {
+  position: absolute;
+  right: 2%;
+  top: 2%;
+  color: #fff;
+  font-weight: bold;
+  line-height: 1.1;
+  text-align: center;
+  text-shadow: 0 1px 5px #143246;
+}
+.gl-land .atlas-pin {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 38px;
+  height: 38px;
+  min-height: 38px;
+  border-radius: 50%;
+  padding: 0;
+  background: #101417;
+  color: white;
+  border: 3px solid white;
+  box-shadow:
+    0 0 0 3px var(--pin),
+    0 4px 8px #10252880;
+  touch-action: manipulation;
+}
+.atlas-pin span {
+  position: absolute;
+  top: calc(100% + 7px);
+  white-space: nowrap;
+  font-size: clamp(10px, 1vw, 13px);
+  color: white;
+  background: #101417ee;
+  font-weight: 700;
+  line-height: 1;
+  padding: 5px 7px;
+  border-radius: 4px;
+}
+.gl-land .atlas-pin[data-selected='true'] {
+  background: white;
+  color: black;
+  z-index: 3;
+}
+.atlas-other,
+.atlas-here,
+.atlas-key i {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border: 2px solid #101417;
+  border-radius: 50%;
+  background: #67faff;
+}
+.atlas-here,
+.atlas-other {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.atlas-here,
+.atlas-key i:first-child {
+  background: #fff;
+  box-shadow: 0 0 0 2px #fff;
+}
+.atlas-here:after {
+  content: '';
+  position: absolute;
+  inset: -5px;
+  border: 2px solid white;
+  border-radius: 50%;
+}
+.atlas-places .gl-option {
+  text-align: left;
+  gap: 11px;
+  min-height: 58px;
+}
+.atlas-places .gl-option span {
+  width: 31px;
+  height: 31px;
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  color: white;
+}
+.atlas-places b {
+  flex: 1;
+}
+.atlas-places small {
+  display: block;
+  font-weight: 500;
+  opacity: 0.8;
+}
+.atlas-places .gl-option[data-selected='true'] {
+  background: #141417;
+  color: #fff;
+}
+.atlas-key {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 12px;
+  padding: 0 3px 12px;
+}
+.atlas-key i + i {
+  margin-left: 12px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .atlas-window {
+    animation: atlas-in 0.18s ease-out;
+  }
+  .atlas-here:after {
+    animation: atlas-pulse 1.8s infinite;
+  }
+  .atlas-pin {
+    transition: scale 0.16s;
+  }
+}
+@keyframes atlas-in {
+  from {
+    opacity: 0.2;
+    transform: scale(0.97) translateY(8px);
+  }
+}
+@keyframes atlas-pulse {
+  to {
+    opacity: 0;
+    transform: scale(2.3);
+  }
+}
+@media (max-width: 720px) {
+  .gl-atlas {
+    display: block;
+  }
+  .atlas-places {
+    padding-top: 16px;
+  }
+  .gl-land .atlas-pin {
+    width: 31px;
+    height: 31px;
+    min-height: 31px;
+  }
+  .atlas-pin span {
+    font-size: 10px;
+    padding: 3px;
+  }
+  .gl-map canvas {
+    width: 91px;
+  }
+  .gl-map kbd {
+    display: none;
+  }
+}
+@media (max-height: 520px) {
+  .gl-map canvas {
+    width: 65px;
+  }
+  .gl-land .gl-map span {
+    display: none;
+  }
+}
+
+.atlas-pin[data-above='true'] span {
+  top: auto;
+  bottom: calc(100% + 7px);
+}
+@media (min-width: 721px) {
+  .gl-atlas {
+    grid-template-columns: minmax(0, min(100%, 93dvh - 124px)) minmax(252px, 1fr);
+  }
+  .gl-window.atlas-window {
+    width: min(984px, 96vw, max(720px, 93dvh + 240px));
+  }
+}
+@media (min-width: 721px) and (max-height: 580px) {
+  .gl-atlas {
+    grid-template-columns: 1fr 1fr;
+  }
+  .atlas-places .gl-option {
+    min-height: 36px;
+    margin: 1px 0;
+    padding: 4px 9px;
+  }
+  .atlas-places p {
+    display: none;
+  }
+}

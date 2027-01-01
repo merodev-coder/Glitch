@@ -1,3 +1,4 @@
+import type { Landmark } from './atlas'
 import * as T from 'three'
 import { venues } from '../../land-model'
 import { lights } from './rig'
@@ -27,6 +28,7 @@ export function dispose(group: T.Object3D) {
   })
 }
 export function world(scene: T.Scene) {
+  const marks: Landmark[] = []
   const sun = lights(scene)
   sun.position.set(-35, 65, 30)
   sun.castShadow = true
@@ -98,6 +100,7 @@ export function world(scene: T.Scene) {
   }
   const pink = 0xff84b2
   function tree(x: number, z: number, h: number, cherry = false) {
+    marks.push({ kind: cherry ? 'cherry' : 'tree', x, z, angle: 0, color: 0, size: h })
     add(0x704337, x, h * 0.28, z, h * 0.12, h * 0.56, h * 0.12)
     if (cherry) {
       for (let i = -1; i <= 1; i++)
@@ -128,6 +131,7 @@ export function world(scene: T.Scene) {
     block(x, z, h * 0.12)
   }
   function lamp(x: number, z: number) {
+    block(x, z, 0.52)
     add(ink, x, 2.1, z, 0.17, 4.2, 0.17)
     add(ink, x, 0.4, z, 0.52, 0.8, 0.52)
     add(gold, x, 0.9, z, 0.4, 0.2, 0.4)
@@ -136,6 +140,7 @@ export function world(scene: T.Scene) {
     add(gold, x, 5.29, z, 0.19, 0.28, 0.19)
   }
   function tower(x: number, z: number, h: number, c: number) {
+    marks.push({ kind: 'tower', x, z, angle: 0, color: c, size: h })
     add(stone, x, h / 2, z, 6, h, 6, 0, 1)
     for (const k of [0.16, 0.85, 0.98]) add(gold, x, h * k, z, 6.34, 0.42, 6.34, 0, 1)
     add(c, x, h + 3.6, z, 8, 8, 8, 0, 2)
@@ -151,6 +156,7 @@ export function world(scene: T.Scene) {
     scene.add(m)
   }
   function shop(x: number, z: number, c: number, angle: number, h: number) {
+    marks.push({ kind: 'shop', x, z, angle, color: c, size: h })
     const w = 11
     function piece(color: number, u: number, y: number, v: number, a: number, b: number, d: number) {
       add(
@@ -265,6 +271,7 @@ export function world(scene: T.Scene) {
     add(0xe6b987, x * 18, 0.151, z * 18, 0.055, 0.012, 17, a)
     add(gold, x * 25, 0.16, z * 25, 1, 0.035, 1, a + 0.785)
     if (venues.some((v) => (v.x * x + v.z * z) / Math.hypot(v.x, v.z) > 0.943)) continue
+    if (i === 0) continue // Keep the spawn and default camera sightline clear.
     const r = 36
     if (i % 2 === 0) lamp(x * 31, z * 31)
     add(0xae877a, x * r, 0.61, z * r, 5.3, 1, 4.8, a)
@@ -328,6 +335,7 @@ export function world(scene: T.Scene) {
   return {
     sun,
     obstacles,
+    marks,
     animate(t: number, x: number, z: number) {
       sky.position.set(x, 0, z)
       sun.position.set(x - 35, 65, z + 30)

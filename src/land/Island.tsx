@@ -1,3 +1,4 @@
+import { chart, drawRadar, miniChart } from './atlas'
 import { useEffect, useRef, useState } from 'react'
 import * as T from 'three'
 import { edge, games, venues, type Player } from '../../land-model'
@@ -7,6 +8,7 @@ import { rig } from './rig'
 import { attachLook } from './mouse-look'
 type Position = { x: number; y: number; heading?: number }
 type Props = {
+  atlas: { current: HTMLCanvasElement }
   p: Preferences
   me: Player
   players: Player[]
@@ -46,6 +48,9 @@ export function Island(props: Props) {
     const scene = new T.Scene(),
       cam = new T.PerspectiveCamera(63, 1, 0.06, 600),
       city = world(scene)
+    live.current.atlas.current = chart(city.marks)
+    const radar = miniChart(live.current.atlas.current)
+    let lastRadar = 0
     renderer.shadowMap.type = T.PCFShadowMap
     const actors = new Map<
       string,
@@ -224,37 +229,10 @@ export function Island(props: Props) {
       }
       city.animate(p.motion ? t * 0.001 : 1, pos.x, pos.y)
       renderer.render(scene, cam)
-      map.clearRect(0, 0, 200, 200)
-      map.lineWidth = 4
-      map.font = 'bold 16px monospace'
-      map.textAlign = 'center'
-      for (const [i, v] of venues.entries()) {
-        const x = 100 + v.x * 0.43,
-          z = 100 + v.z * 0.43
-        map.strokeStyle = '#ffffff66'
-        map.beginPath()
-        map.moveTo(100, 100)
-        map.lineTo(x, z)
-        map.stroke()
-        map.fillStyle = '#' + v.color.toString(16).padStart(6, '0')
-        map.beginPath()
-        map.arc(x, z, 14, 0, 7)
-        map.fill()
-        map.fillStyle = 'white'
-        map.fillText(String(i + 1), x, z + 6)
+      if (!paused && t - lastRadar >= 33) {
+        drawRadar(map, radar, pos.x, pos.y, yaw, players)
+        lastRadar = t
       }
-      for (const v of players) map.fillRect(98 + v.x * 0.43, 98 + v.y * 0.43, 4, 4)
-      map.save()
-      map.translate(100 + pos.x * 0.43, 100 + pos.y * 0.43)
-      map.rotate(-yaw)
-      map.fillStyle = '#fff'
-      map.beginPath()
-      map.moveTo(0, -10)
-      map.lineTo(7, 8)
-      map.lineTo(0, 5)
-      map.lineTo(-7, 8)
-      map.fill()
-      map.restore()
       frames++
       if (t - epoch > 1000) {
         measure(c.width + ' × ' + c.height + ' · ' + Math.round((frames * 1000) / (t - epoch)) + ' FPS')
@@ -297,8 +275,10 @@ export function Island(props: Props) {
         </p>
       )}
       <button className="gl-map" aria-label="Travel map" onClick={() => props.enter('Travel')}>
-        <canvas width="200" height="200" ref={mini} />
-        <span>Travel ↗</span>
+        <canvas width="360" height="360" ref={mini} />
+        <span>
+          <kbd>M</kbd> Island map
+        </span>
       </button>
       <button className="gl-view" onClick={props.switchView}>
         {p.camera} · V

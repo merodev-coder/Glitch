@@ -1,9 +1,11 @@
+import { AtlasMap } from './AtlasMap'
+import { chart } from './atlas'
 import { useEffect, useState, useRef, useMemo } from 'react'
 import { Settings, readPrefs, tone } from './Settings'
 import { Closet } from './Avatar'
 import { Island } from './Island'
 import { Arcade, Board } from './Games'
-import { empty, games, venues, item, type Snapshot, type Wallet } from '../../land-model'
+import { empty, games, item, type Snapshot, type Wallet } from '../../land-model'
 import { Mark } from '../Pixel'
 import { Settings2, Shirt, Users, Volume2, VolumeX, Headphones, Gamepad2 } from 'lucide-react'
 import './land.css'
@@ -28,6 +30,7 @@ export default function Land() {
     [muted, mute] = useState(false)
   const [linking, setLinking] = useState(false)
   const [linkError, setLinkError] = useState('')
+  const atlas = useMemo(() => ({ current: chart() }), [])
   const pos = useRef({ x: 0, y: 24 }).current,
     lock = useRef(false)
   const pending = useRef<Record<string, string | boolean>[]>([])
@@ -173,6 +176,7 @@ export default function Land() {
       }}
     >
       <Island
+        atlas={atlas}
         p={p}
         me={data.me}
         players={data.players}
@@ -220,10 +224,14 @@ export default function Land() {
             if (e.target === e.currentTarget) open('')
           }}
         >
-          <section className="gl-window" role="dialog" aria-label={panel}>
+          <section
+            className={panel === 'Travel' ? 'gl-window atlas-window' : 'gl-window'}
+            role="dialog"
+            aria-label={panel}
+          >
             <header>
               <Mark />
-              <h2>{panel}</h2>
+              <h2>{panel === 'Travel' ? 'Island map' : panel}</h2>
               <button onClick={() => open('')}>Back ↗</button>
             </header>
             {panel === 'Settings' ? (
@@ -304,33 +312,15 @@ export default function Land() {
                 ))}
               </>
             ) : panel === 'Travel' ? (
-              <>
-                <p>Choose a destination. Walk onto its colored plaza to play.</p>
-                <button
-                  className="gl-option"
-                  onClick={() => {
-                    Object.assign(pos, { x: 0, y: 24, heading: Math.PI })
-                    open('')
-                  }}
-                >
-                  Central plaza
-                </button>
-                {venues.map((v, i) => (
-                  <button
-                    key={v.label}
-                    className="gl-option"
-                    onClick={() => {
-                      Object.assign(pos, { x: v.x, y: v.z, heading: Math.PI })
-                      open('')
-                    }}
-                  >
-                    <b>
-                      {i + 1} · {v.label}
-                    </b>
-                    <span>{games[i]} ↗</span>
-                  </button>
-                ))}
-              </>
+              <AtlasMap
+                image={atlas.current}
+                pos={pos}
+                players={data.players}
+                travel={(x, y) => {
+                  Object.assign(pos, { x, y, heading: Math.PI })
+                  open('')
+                }}
+              />
             ) : panel === 'Games' ? (
               games.map((g, i) => (
                 <button className="gl-option" key={g} onClick={() => open(g)}>

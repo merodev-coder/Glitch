@@ -65,7 +65,14 @@ try {
   await page.mouse.move(350, 330, { steps: 3 })
   await page.waitForTimeout(500)
   assert.ok(stopped === (await map()))
-  console.log('Both camera views and Escape passed')
+  await page.keyboard.press('m')
+  await page.getByRole('dialog', { name: 'Travel' }).waitFor()
+  await page.keyboard.press('m')
+  await page.getByRole('dialog', { name: 'Travel' }).waitFor({ state: 'hidden' })
+  await page.getByRole('button', { name: 'Travel map' }).click()
+  await page.getByRole('button', { name: 'Travel to Neon XO' }).click()
+  await page.getByText('E · Play XO').waitFor()
+  console.log('Camera views, Escape, M toggle and map travel passed')
   const proxy = 'https://1586425762645549191.discordsays.com'
   await page.route(proxy + '/**', async (r) => {
     if (r.request().method() === 'POST') return r.fallback()
