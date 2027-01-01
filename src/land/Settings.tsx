@@ -169,8 +169,9 @@ export function Settings({
           </>,
           <>
             <p>
-              Click a binding and press a letter. Drag to look. V switches view. Shift sprints. Space
-              jumps. E enters a venue. Esc closes panels.
+              Move your mouse or swipe to look. Click the world for continuous turning. Esc releases the
+              cursor or closes a panel. Click the world to resume. V switches view. Shift sprints. Space
+              jumps. E enters a venue. To rebind a key, click its letter and press another.
             </p>
             {['Move up', 'Left', 'Down', 'Right', 'Mute'].map((x, i) => (
               <div key={x} className="gl-row">

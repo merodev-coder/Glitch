@@ -485,10 +485,10 @@
   height: 100dvh;
   display: block;
   touch-action: none;
-  cursor: grab;
+  cursor: crosshair;
 }
-.gl-world:active {
-  cursor: grabbing;
+.gl-world.gl-free {
+  cursor: default;
 }
 .gl-land .gl-map,
 .gl-land .gl-play,

@@ -197,7 +197,7 @@ export default function Land() {
         <button onClick={() => show('Games')}>
           <Gamepad2 /> Games
         </button>
-        <span>WASD move · Drag to look · Shift sprint · Space jump</span>
+        <span>WASD move · Mouse look · Click to lock · Esc release</span>
         <button onClick={() => show('Players')}>
           <Headphones /> Voice
         </button>

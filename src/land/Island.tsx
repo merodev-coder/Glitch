@@ -4,6 +4,7 @@ import { edge, games, venues, type Player } from '../../land-model'
 import { gamepad, type Preferences } from './Settings'
 import { world, sign, dispose } from './world'
 import { rig } from './rig'
+import { attachLook } from './mouse-look'
 type Position = { x: number; y: number; heading?: number }
 type Props = {
   p: Preferences
@@ -68,7 +69,6 @@ export function Island(props: Props) {
       frames = 0,
       nearest = -1,
       first = false
-    let drag: { x: number; y: number } | null = null
     const pos = live.current.pos
     let previousX = pos.x,
       previousZ = pos.y
@@ -85,28 +85,13 @@ export function Island(props: Props) {
     }
     function reset() {
       pressed.clear()
-      drag = null
     }
     function look(dx: number, dy: number) {
       const scale = live.current.p.sensitivity * 0.00009
       yaw -= dx * scale
       pitch = clamp(pitch + dy * scale, first ? -1.35 : -0.06, 1.18)
     }
-    c.onpointerdown = (e) => {
-      drag = { x: e.clientX, y: e.clientY }
-      c.setPointerCapture(e.pointerId)
-    }
-    c.onpointermove = (e) => {
-      if (document.pointerLockElement === c) look(e.movementX, e.movementY)
-      else if (drag) {
-        look(e.clientX - drag.x, e.clientY - drag.y)
-        drag = { x: e.clientX, y: e.clientY }
-      }
-    }
-    c.onlostpointercapture = () => (drag = null)
-    c.ondblclick = () => {
-      if (c.requestPointerLock) c.requestPointerLock()?.catch(() => {})
-    }
+    const detachLook = attachLook(c, () => live.current.paused, look)
     c.onwheel = (e) => {
       zoom = clamp(zoom + e.deltaY * 0.008, 3, 14)
     }
@@ -261,6 +246,8 @@ export function Island(props: Props) {
     frame = requestAnimationFrame(draw)
     return () => {
       cancelAnimationFrame(frame)
+      detachLook()
+      c.onwheel = null
       window.removeEventListener('keydown', down)
       window.removeEventListener('keyup', up)
       window.removeEventListener('blur', reset)

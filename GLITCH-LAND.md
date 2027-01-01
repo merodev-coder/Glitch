@@ -4,7 +4,7 @@ Open [the island](https://glitch.merodev1310.workers.dev/?land) or run `/land`. 
 
 ## Explore
 
-- Walk with WASD or arrows. Hold Shift to sprint, Space to jump. Drag to look, scroll to zoom, double-click to capture the mouse, and use Escape to release it. V toggles first and third person.
+- Walk with WASD or arrows. Hold Shift to sprint, Space to jump. Move the mouse to look, scroll to zoom, click once to capture the mouse, and use Escape to release it. V toggles first and third person.
 - Select Travel for five destinations. Press E on a colored plaza to play. Games also opens them directly.
 - Chess and XO have one shared table each. The first two arrivals play, others spectate. Leaving the table ends that match. Local pass and play uses one device. Chess promotes pawns to queens automatically.
 - Circuit, Targets and Pool are solo challenges. Pool is a simplified clear-the-table challenge. Leave the black ball for last.
@@ -23,4 +23,3 @@ Open [the island](https://glitch.merodev1310.workers.dev/?land) or run `/land`. 
 Up to 300 seats, with 32 nearby avatars visible at once (12 on low resolution). The limit is tested with simulated joins, not a live hosting benchmark. Land tokens last an hour, inactive seats expire after two minutes, and inactive players leave matches after 15 seconds. Reload to reconnect. Server traffic grows with player count. Check hosting usage before opening to a large audience.
 
 Run npm run build and npm test. Redis integration tests require REDIS_TEST_URL pointing to disposable loopback Redis. Never use production data for tests.
-
