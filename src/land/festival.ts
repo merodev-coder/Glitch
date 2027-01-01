@@ -42,12 +42,34 @@ export function festival(scene: T.Scene) {
     scene.add(m)
     return m
   })
-  const drop = new T.InstancedMesh(new T.IcosahedronGeometry(1), new T.MeshBasicMaterial(), 240)
-  drop.instanceMatrix.setUsage(T.DynamicDrawUsage)
+  // Animate the jets on the GPU so a frame needs just a time uniform, not 240 transforms.
+  const drop = new T.InstancedMesh(
+    new T.IcosahedronGeometry(1),
+    new T.ShaderMaterial({
+      uniforms: { clock: { value: 0 } },
+      vertexShader: `
+      uniform float clock;
+      varying vec3 tint;
+      void main(){
+        float i=float(gl_InstanceID);
+        float jet=floor(i/20.);
+        float angle=jet*0.523598776;
+        float u=fract(mod(i,20.)*.05+clock*.8+jet*.31);
+        float r=2.75+u*4.65;
+        float h=1.63+u*(1.-u)*(10.-mod(jet,2.)*3.)-.6*u;
+        vec2 spread=vec2(sin(angle),cos(angle));
+        vec3 path=vec3(spread.x,1.8*(1.-2.*u),spread.y);
+        vec3 dir=normalize(path);
+        vec3 p=vec3(r*spread.x,h,r*spread.y);
+        p+=(position+.55*dot(position,dir)*dir)*(.136-.053*u);
+        tint=mix(vec3(.28,.87,1.),vec3(.98,1.,1.),mod(i,4.)/3.);
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+      }`,
+      fragmentShader: 'varying vec3 tint; void main(){gl_FragColor=vec4(tint,1.);}',
+    }),
+    240,
+  )
   drop.boundingSphere = new T.Sphere(new T.Vector3(0, 3, 0), 11)
-  const point = new T.Object3D()
-  const palette = [0x43d9ff, 0x75efff, 0xfcffff, 0xc1fbff].map((c) => new T.Color(c))
-  for (let i = 0; i < drop.count; i++) drop.setColorAt(i, palette[i % 4])
   scene.add(drop)
   // Windblown petals animate on the GPU, in one batch.
   const petals = new T.InstancedMesh(
@@ -86,20 +108,6 @@ export function festival(scene: T.Scene) {
     })
     petals.material.uniforms.clock.value = t
     drop.visible = x * x + z * z < 110 * 110
-    if (!drop.visible) return
-    for (let i = 0; i < drop.count; i++) {
-      const jet = Math.floor(i / 20)
-      const a = (jet * tau) / 12
-      const u = ((i % 20) / 20 + t * 0.8 + jet * 0.31) % 1
-      const r = 2.75 + u * 4.65
-      const h = 1.63 + u * (1 - u) * (jet % 2 ? 7 : 10) - 0.6 * u
-      point.position.set(Math.sin(a) * r, h, Math.cos(a) * r)
-      point.scale.setScalar(0.136 - 0.053 * u)
-      point.scale.z *= 1.55
-      point.rotation.set(Math.atan((2 * u - 1) * 1.8), a, 0, 'YXZ')
-      point.updateMatrix()
-      drop.setMatrixAt(i, point.matrix)
-    }
-    drop.instanceMatrix.needsUpdate = true
+    drop.material.uniforms.clock.value = t
   }
 }

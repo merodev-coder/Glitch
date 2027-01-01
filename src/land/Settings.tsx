@@ -174,7 +174,7 @@ export function Settings({
             {row('camera', 'Camera', ['Third person', 'First person'])}
             {row('fov', 'Field of view', undefined, 55, 95)}
             {row('distance', 'Chase distance', undefined, 6, 19)}
-            {row('sensitivity', 'Look speed', undefined, 10)}
+            {row('sensitivity', 'Look speed', undefined, 10, 150)}
             {row('resolution', 'Resolution', undefined, 40)}
             {row('fps', 'Frame limit', [30, 60, 120, 0])}
             {row('autoScale', 'Dynamic resolution')}

@@ -68,6 +68,7 @@ export function Island(props: Props) {
     let yaw = 0,
       pitch = 0.235,
       zoom = 0,
+      chase = Infinity,
       scale = 1,
       dy = 0,
       height = 0,
@@ -80,6 +81,10 @@ export function Island(props: Props) {
     const pace = framePacer(),
       budget = frameBudget()
     const pos = live.current.pos
+    let lastMe: Player | undefined,
+      lastPlayers: Player[] | undefined,
+      limit = 0
+    let people: Player[] = []
     let previousX = pos.x,
       previousZ = pos.y
     function down(e: KeyboardEvent) {
@@ -97,7 +102,7 @@ export function Island(props: Props) {
       pressed.clear()
     }
     function look(dx: number, dy: number) {
-      const scale = live.current.p.sensitivity * 0.00009
+      const scale = live.current.p.sensitivity * 0.00013
       yaw -= dx * scale
       pitch = clamp(pitch + dy * scale, first ? -1.35 : -0.06, 1.18)
     }
@@ -160,11 +165,13 @@ export function Island(props: Props) {
         cam.updateProjectionMatrix()
       }
       if (first !== (p.camera === 'First person')) {
+        chase = Infinity
         first = !first
         pitch = first ? 0.02 : 0.235
       }
       renderer.shadowMap.enabled = p.shadows
       if (Math.hypot(pos.x - previousX, pos.y - previousZ) > 12) {
+        chase = Infinity
         yaw = pos.y > 80 ? Math.PI : 0
         pitch = first ? 0.02 : 0.22
       }
@@ -178,13 +185,18 @@ export function Island(props: Props) {
       const vx = side * Math.cos(yaw) - forward * Math.sin(yaw),
         vz = -forward * Math.cos(yaw) - side * Math.sin(yaw)
       const speed = Math.hypot(vx, vz),
-        dist = ((pressed.has('shift') ? 16 : 9) * dt) / Math.max(speed, 1)
+        dist = ((pressed.has('shift') ? 22 : 12) * dt) / Math.max(speed, 1)
       if (pressed.has(' ') && height === 0) dy = 9
       dy -= 25 * dt
       height = Math.max(0, height + dy * dt)
       if (speed) {
-        if (!blocked(pos.x + dist * vx, pos.y)) pos.x = clamp(pos.x + dist * vx, -edge, edge)
-        if (!blocked(pos.x, pos.y + dist * vz)) pos.y = clamp(pos.y + dist * vz, -edge, edge)
+        const steps = Math.max(1, Math.ceil((speed * dist) / 0.45))
+        for (let step = 0; step < steps; step++) {
+          const x = pos.x + (dist * vx) / steps
+          const z = pos.y + (dist * vz) / steps
+          if (!blocked(x, pos.y)) pos.x = clamp(x, -edge, edge)
+          if (!blocked(pos.x, z)) pos.y = clamp(z, -edge, edge)
+        }
         pos.heading = Math.atan2(vx, vz)
       }
       if (first) pos.heading = yaw + Math.PI
@@ -201,28 +213,43 @@ export function Island(props: Props) {
           back = Math.max(0.2, f - 0.35)
           break
         }
+      // Pull in immediately to prevent clipping. Ease back after clearing an obstacle.
+      chase = chase >= back || !p.motion ? back : back - (back - chase) * Math.exp(-dt * 15)
+      back = chase
       cam.position.set(
         pos.x + behindX * back,
         (first ? 2.42 : 1.65) + height + Math.sin(pitch) * back,
         pos.y + behindZ * back,
       )
       cam.rotation.set(-pitch, yaw, 0, 'YXZ')
-      const people = [me, ...players.slice(0, p.resolution <= 55 ? 12 : 32)]
-      for (const id of actors.keys()) if (!people.some((q) => q.id === id)) drop(id)
+      // The roster changes only on network snapshots and wardrobe changes.
+      const maxPeople = p.resolution <= 55 ? 12 : 32
+      if (lastMe !== me || lastPlayers !== players || limit !== maxPeople) {
+        lastMe = me
+        lastPlayers = players
+        limit = maxPeople
+        people = [me, ...players.slice(0, limit)]
+        const ids = new Set(people.map((v) => v.id))
+        for (const id of actors.keys()) if (!ids.has(id)) drop(id)
+        for (const person of people) {
+          const v = person === me ? pos : person
+          const key = person.name + '|' + JSON.stringify(person.look)
+          const actor = actors.get(person.id)
+          if (actor?.key === key) continue
+          if (actor) drop(person.id)
+          const model = rig(person.look),
+            label = sign(person.name)
+          model.root.position.set(v.x, 0.16, v.y)
+          model.root.rotation.y = v.heading ?? Math.PI
+          label.scale.setScalar(0.25)
+          scene.add(model.root, label)
+          actors.set(person.id, { model, label, key })
+        }
+      }
       for (const person of people) {
         const own = person === me,
-          v = own ? pos : person,
-          key = JSON.stringify(person.look)
-        let actor = actors.get(person.id)
-        if (!actor || actor.key !== key) {
-          if (actor) drop(person.id)
-          actor = { model: rig(person.look), label: sign(person.name), key }
-          actor.model.root.position.set(v.x, 0.16, v.y)
-          actor.model.root.rotation.y = v.heading ?? Math.PI
-          scene.add(actor.model.root, actor.label)
-          actors.set(person.id, actor)
-        }
-        const { model, label } = actor,
+          v = own ? pos : person
+        const { model, label } = actors.get(person.id)!,
           r = model.root
         const distance = Math.hypot(v.x - r.position.x, v.y - r.position.z)
         const k = own || distance > 18 ? 1 : 1 - Math.exp(-dt * 5)
@@ -231,16 +258,18 @@ export function Island(props: Props) {
         r.position.y = 0.16 + (own ? height : 0)
         r.visible = !own || back > (w < h ? 4 : 2.9)
         const angle = (v.heading ?? Math.PI) - r.rotation.y
-        r.rotation.y += Math.atan2(Math.sin(angle), Math.cos(angle)) * Math.min(1, dt * 14)
-        model.pose(
-          p.motion ? t * 0.001 : 0,
-          p.motion && (own ? speed > 0.1 : distance > 0.12),
-          own && height > 0,
-        )
+        r.rotation.y +=
+          Math.atan2(Math.sin(angle), Math.cos(angle)) * (1 - Math.exp(-dt * (own ? 24 : 14)))
+        if (r.visible)
+          model.pose(
+            p.motion ? t * 0.001 : 0,
+            p.motion && (own ? speed > 0.1 : distance > 0.12),
+            own && height > 0,
+          )
         label.visible = p.tags && !own && r.position.distanceTo(cam.position) < 35
+        if (!label.visible) continue
         label.position.copy(r.position)
         label.position.y += 3.65
-        label.scale.setScalar(0.25)
         label.quaternion.copy(cam.quaternion)
       }
       city.animate(p.motion ? t * 0.001 : 1, pos.x, pos.y)
