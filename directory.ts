@@ -30,3 +30,6 @@ export const categories = [...new Set(directory.map((e) => e.category))]
 export const isDisabled = (name: string, disabled: string[]) =>
   disabled.includes(name) ||
   disabled.includes('module:' + directory.find((e) => e.name === name)?.category)
+
+export const grouped = ['pug', 'space', 'dadjoke']
+export const slashPath = (name: string) => (grouped.includes(name) ? '/more1 ' + name : '/' + name)

@@ -8,7 +8,7 @@ import {
 import type { RedisClientType } from 'redis'
 import { execute, specs } from './bot/commands.ts'
 import { str, user, sub, int, bool, type Interaction } from './bot/core.ts'
-import { directory, reserved, categories, isDisabled } from './directory.ts'
+import { directory, reserved, categories, isDisabled, grouped } from './directory.ts'
 import { economy } from './progression/index.ts'
 import { themes } from './progression/model.ts'
 import { rewardError } from './membership.ts'
@@ -61,7 +61,8 @@ export const native: ApplicationCommandData[] = [
     options: options[name] || [],
     ...(category === 'Controls' ? { defaultMemberPermissions: P.ManageGuild } : {}),
   })),
-  ...specs,
+  ...specs.filter((c) => !grouped.includes(c.name)),
+  ...specs.filter((c) => grouped.includes(c.name)),
 ]
 export function switches(db: RedisClientType | null, guild: string) {
   const key = 'glitch:' + guild + ':disabled'

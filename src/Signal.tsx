@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Search, Check, Copy, ChevronLeft, ChevronRight } from 'lucide-react'
-import { directory, categories } from '../directory'
+import { directory, categories, slashPath } from '../directory'
 import { useCopyFeedback } from './components/use-copy-feedback'
 
 export function Signal({ paused }: { paused: boolean }) {
@@ -104,7 +104,7 @@ export function Explorer() {
                     )
                 }}
               >
-                <strong>/{c.name}</strong>
+                <strong>{slashPath(c.name)}</strong>
                 <small>{c.category}</small>
                 <ChevronRight size={16} />
               </button>
@@ -127,13 +127,16 @@ export function Explorer() {
           </div>
           <article aria-live="polite" className="spec" key={active.name}>
             <span className="eyebrow">{active.category}</span>
-            <h3>/{active.name}</h3>
+            <h3>{slashPath(active.name)}</h3>
             <p>{active.description}</p>
             <div>
-              <code>{active.usage ?? '/' + active.name}</code>
+              <code>
+                {active.usage?.replace('/' + active.name, slashPath(active.name)) ??
+                  slashPath(active.name)}
+              </code>
               <button
                 aria-label={'Copy /' + active.name}
-                onClick={() => copy('/' + active.name, active.name)}
+                onClick={() => copy(slashPath(active.name), active.name)}
               >
                 {state === 'copied' && activeKey === active.name ? (
                   <Check size={18} />

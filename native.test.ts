@@ -3,14 +3,18 @@ import assert from 'node:assert/strict'
 import type { RedisClientType } from 'redis'
 import { MessageFlags } from 'discord.js'
 import type { Interaction } from './bot/core.ts'
-import { directory } from './directory.ts'
+import { directory, slashPath } from './directory.ts'
 import { native, dispatch, switches } from './native.ts'
 import { layout } from './command-layout.ts'
 
 test('every listed command resolves to one registered route', () => {
   const plan = layout(native)
   assert.deepEqual(Object.keys(plan.labels).sort(), directory.map((e) => e.name).sort())
-  for (const e of directory) assert.equal(plan.resolve(e.name, null), e.name)
+  for (const e of directory) {
+    assert.equal(plan.labels[e.name], slashPath(e.name))
+    const [root, sub] = plan.labels[e.name].slice(1).split(' ')
+    assert.equal(plan.resolve(root, sub || null), e.name)
+  }
 })
 
 test('offline and disabled command settings stop execution before the handler', async () => {
