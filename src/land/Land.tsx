@@ -4,11 +4,13 @@ import { useEffect, useState, useRef, useMemo } from 'react'
 import { Settings, readPrefs, tone } from './Settings'
 import { Closet } from './Avatar'
 import { Island } from './Island'
-import { Arcade, Board } from './Games'
-import { empty, games, item, type Snapshot, type Wallet } from '../../land-model'
+import { Racing } from './Racing'
+import { Pool } from './Pool'
+import { empty, games, item, shopSlots, type Snapshot, type Wallet } from '../../land-model'
 import { Mark } from '../Pixel'
-import { Settings2, Shirt, Users, Volume2, VolumeX, Headphones, Gamepad2 } from 'lucide-react'
+import { Settings2, Users, Volume2, VolumeX, Headphones, Gamepad2 } from 'lucide-react'
 import './land.css'
+import './arenas.css'
 import { api, connect, embedded } from './connection'
 const demo = (): Snapshot => {
   let wallet: Wallet = { ...empty, bonus: 150 }
@@ -35,6 +37,7 @@ export default function Land() {
     lock = useRef(false)
   const pending = useRef<Record<string, string | boolean>[]>([])
   const game = games.includes(panel) ? panel : ''
+  const slots = shopSlots(panel)
   const active = useRef(game)
   active.current = game
   const sound = useMemo(() => (muted ? { ...p, master: 0 } : p), [p, muted])
@@ -166,7 +169,7 @@ export default function Land() {
   }
   function show(s: string) {
     open(s)
-    if (s === 'Wardrobe' && data.token) pending.current.push({ refresh: true })
+    if (shopSlots(s) && data.token) pending.current.push({ refresh: true })
   }
   return (
     <div
@@ -182,7 +185,7 @@ export default function Land() {
         players={data.players}
         paused={!!panel}
         freeze={!!panel && panel !== 'Settings'}
-        enter={open}
+        enter={show}
         pos={pos}
         measure={measure}
         switchView={() =>
@@ -197,10 +200,7 @@ export default function Land() {
           <Users />
           {data.count ?? 1} / 300
         </button>
-        <button onClick={() => show('Wardrobe')} aria-label="Wardrobe">
-          <Shirt />
-          {data.wallet.points + data.wallet.bonus} pts
-        </button>
+
         <button aria-label="Mute" onClick={() => mute(!muted)}>
           {muted ? <VolumeX /> : <Volume2 />}
         </button>
@@ -218,141 +218,126 @@ export default function Land() {
           <Headphones /> Voice
         </button>
       </div>
-      {panel && (
-        <div
-          className="gl-shade"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) open('')
-          }}
-        >
-          <section
-            className={panel === 'Travel' ? 'gl-window atlas-window' : 'gl-window'}
-            role="dialog"
-            aria-label={panel}
+      {game === 'Race Island' ? (
+        <Racing p={p} exit={() => open('')} />
+      ) : game === 'Eight Ball' ? (
+        <Pool p={p} exit={() => open('')} />
+      ) : (
+        panel && (
+          <div
+            className="gl-shade"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) open('')
+            }}
           >
-            <header>
-              <Mark />
-              <h2>{panel === 'Travel' ? 'Island map' : panel}</h2>
-              <button onClick={() => open('')}>Back ↗</button>
-            </header>
-            {panel === 'Settings' ? (
-              <Settings p={p} set={prefs} stats={stats} />
-            ) : panel === 'Wardrobe' ? (
-              <Closet w={data.wallet} buy={buy} />
-            ) : panel === 'Players' ? (
-              <>
-                <p>
-                  {embedded
-                    ? 'Talk in your Discord voice channel.'
-                    : 'Join the same Discord voice channel to talk while exploring.'}
-                </p>
-                {data.voice && !embedded && (
-                  <a href={data.voice} target="_blank" rel="noreferrer">
-                    Open Discord ↗
-                  </a>
-                )}
-                {!data.token && embedded && status !== 'Connecting…' && (
-                  <form
-                    className="gl-link"
-                    onSubmit={(e) => {
-                      e.preventDefault()
-                      void pair(String(new FormData(e.currentTarget).get('pass') || ''))
-                      e.currentTarget.reset()
-                    }}
-                  >
-                    <strong>Bring your player into Glitch Land</strong>
-                    <p>
-                      Run <b>/land link:True</b> in the server chat. Enter your private code here within
-                      two minutes to load your points and outfit.
-                    </p>
-                    <div className="gl-row">
-                      <input
-                        name="pass"
-                        aria-label="Private player code"
-                        placeholder="12-character code"
-                        required
-                        pattern="[a-fA-F0-9]{12}"
-                        maxLength={12}
-                        autoComplete="off"
-                        spellCheck={false}
-                      />
-                      <button className="gl-primary" disabled={linking}>
-                        {linking ? 'Joining…' : 'Join plaza'}
-                      </button>
-                      <button type="button" onClick={() => open('')}>
-                        Play solo
-                      </button>
-                    </div>
-                    {linkError && <p role="alert">{linkError}</p>}
-                  </form>
-                )}
-                {!data.token &&
-                  !embedded &&
-                  location.protocol !== 'file:' &&
-                  status !== 'Connecting…' && (
-                    <>
-                      <p>
-                        Solo preview · 150 local points. Sign in to join the server plaza and use your
-                        bot points.
-                      </p>
-                      <a
-                        href="/auth/discord"
-                        onClick={() => {
-                          sessionStorage.returnLand = '1'
-                        }}
-                      >
-                        Sign in with Discord ↗
-                      </a>
-                    </>
+            <section
+              className={panel === 'Travel' ? 'gl-window atlas-window' : 'gl-window'}
+              role="dialog"
+              aria-label={panel}
+            >
+              <header>
+                <Mark />
+                <h2>{panel === 'Travel' ? 'Island map' : panel}</h2>
+                <button onClick={() => open('')}>Back ↗</button>
+              </header>
+              {panel === 'Settings' ? (
+                <Settings p={p} set={prefs} stats={stats} />
+              ) : slots ? (
+                <Closet key={panel} slots={slots} w={data.wallet} buy={buy} />
+              ) : panel === 'Players' ? (
+                <>
+                  <p>
+                    {embedded
+                      ? 'Talk in your Discord voice channel.'
+                      : 'Join the same Discord voice channel to talk while exploring.'}
+                  </p>
+                  {data.voice && !embedded && (
+                    <a href={data.voice} target="_blank" rel="noreferrer">
+                      Open Discord ↗
+                    </a>
                   )}
-                <p>Nearby players · up to 32 shown</p>
-                {[data.me, ...data.players].map((v) => (
-                  <div className="gl-row" key={v.id}>
-                    {v.name} · {v.game || 'Plaza'}
-                  </div>
-                ))}
-              </>
-            ) : panel === 'Travel' ? (
-              <AtlasMap
-                image={atlas.current}
-                pos={pos}
-                players={data.players}
-                travel={(x, y) => {
-                  Object.assign(pos, { x, y, heading: Math.PI })
-                  open('')
-                }}
-              />
-            ) : panel === 'Games' ? (
-              games.map((g, i) => (
-                <button className="gl-option" key={g} onClick={() => open(g)}>
-                  {g}
-                  <span>
-                    {
-                      [
-                        '1 km sprint',
-                        'Shared table',
-                        '20 second challenge',
-                        'Sink black last',
-                        'Shared table',
-                      ][i]
-                    }{' '}
-                    ↗
-                  </span>
-                </button>
-              ))
-            ) : game === 'Chess' || game === 'XO' ? (
-              <Board
-                key={game}
-                game={game}
-                id={data.me.id}
-                table={data.me.game === game ? data.match : undefined}
-                send={(move) => pending.current.push({ move })}
-              />
-            ) : (
-              <Arcade game={game} p={sound} />
-            )}
-          </section>
-        </div>
+                  {!data.token && embedded && status !== 'Connecting…' && (
+                    <form
+                      className="gl-link"
+                      onSubmit={(e) => {
+                        e.preventDefault()
+                        void pair(String(new FormData(e.currentTarget).get('pass') || ''))
+                        e.currentTarget.reset()
+                      }}
+                    >
+                      <strong>Bring your player into Glitch Land</strong>
+                      <p>
+                        Run <b>/land link:True</b> in the server chat. Enter your private code here
+                        within two minutes to load your points and outfit.
+                      </p>
+                      <div className="gl-row">
+                        <input
+                          name="pass"
+                          aria-label="Private player code"
+                          placeholder="12-character code"
+                          required
+                          pattern="[a-fA-F0-9]{12}"
+                          maxLength={12}
+                          autoComplete="off"
+                          spellCheck={false}
+                        />
+                        <button className="gl-primary" disabled={linking}>
+                          {linking ? 'Joining…' : 'Join plaza'}
+                        </button>
+                        <button type="button" onClick={() => open('')}>
+                          Play solo
+                        </button>
+                      </div>
+                      {linkError && <p role="alert">{linkError}</p>}
+                    </form>
+                  )}
+                  {!data.token &&
+                    !embedded &&
+                    location.protocol !== 'file:' &&
+                    status !== 'Connecting…' && (
+                      <>
+                        <p>
+                          Solo preview · 150 local points. Sign in to join the server plaza and use your
+                          bot points.
+                        </p>
+                        <a
+                          href="/auth/discord"
+                          onClick={() => {
+                            sessionStorage.returnLand = '1'
+                          }}
+                        >
+                          Sign in with Discord ↗
+                        </a>
+                      </>
+                    )}
+                  <p>Nearby players · up to 32 shown</p>
+                  {[data.me, ...data.players].map((v) => (
+                    <div className="gl-row" key={v.id}>
+                      {v.name} · {v.game || 'Plaza'}
+                    </div>
+                  ))}
+                </>
+              ) : panel === 'Travel' ? (
+                <AtlasMap
+                  image={atlas.current}
+                  pos={pos}
+                  players={data.players}
+                  travel={(x, y) => {
+                    Object.assign(pos, { x, y, heading: Math.PI })
+                    open('')
+                  }}
+                />
+              ) : (
+                games.map((g, i) => (
+                  <button key={g} className="gl-option" onClick={() => open(g)}>
+                    <b>{g}</b>
+                    <span>{i ? '3D pool · CPU or local 2P' : '4 tracks · Race the CPU'} ↗</span>
+                  </button>
+                ))
+              )}
+            </section>
+          </div>
+        )
       )}
     </div>
   )

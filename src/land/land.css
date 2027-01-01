@@ -295,49 +295,6 @@
   width: 65%;
   margin: auto;
 }
-.gl-board {
-  text-align: center;
-}
-.chess,
-.xo {
-  display: grid;
-  grid-template-columns: repeat(8, 1fr);
-  margin: 10px auto;
-  width: min(55dvh, 100%);
-  aspect-ratio: 1;
-}
-.xo {
-  grid-template-columns: repeat(3, 1fr);
-}
-.gl-board .chess button,
-.gl-board .xo button {
-  font:
-    normal min(5.4dvh, 8vw)/1 'Segoe UI Symbol',
-    sans-serif;
-  padding: 0;
-  border: none;
-  min-height: 0;
-  border-radius: 0;
-  color: black;
-}
-.gl-board .dark {
-  background: #a7a8a5;
-}
-.gl-board .xo button {
-  border: 2px solid #e2e2dc;
-}
-.gl-board button:hover,
-.gl-board button[aria-pressed='true'] {
-  background: #ccb8f5;
-}
-.gl-game {
-  width: 100%;
-  display: block;
-  max-height: 60dvh;
-  touch-action: none;
-  cursor: crosshair;
-  border-radius: 9px;
-}
 .gl-pad {
   position: absolute;
   z-index: 89;

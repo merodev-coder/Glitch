@@ -34,7 +34,13 @@ export function item(s: string) {
         )[slot] * Number(index)
   return { slot, index: Number(index), price }
 }
-export const games = ['Circuit', 'Chess', 'Targets', 'Pool', 'XO']
+export const games = ['Race Island', 'Eight Ball']
+export const shops: Record<string, Slot[]> = {
+  'Thread Club': ['Shirt', 'Pants', 'Shoes'],
+  'Blade & Comb': ['Hair', 'Face', 'Skin'],
+  'Optic Lab': ['Watch', 'Mask', 'Glasses'],
+}
+export const shopSlots = (name: string) => (Object.hasOwn(shops, name) ? shops[name] : undefined)
 export type Player = {
   id: string
   name: string
@@ -44,13 +50,11 @@ export type Player = {
   heading?: number
   game: string
 }
-export type Match = { seats: string[]; moves: string[] }
 export type Snapshot = {
   count?: number
   me: Player
   players: Player[]
   wallet: Wallet
-  match?: Match
   token?: string
   access?: string
   voice?: string
@@ -59,9 +63,9 @@ export type Snapshot = {
 export const capacity = 300
 export const edge = 220
 export const venues = [
-  { x: -145, z: -54, label: 'Turbo Ridge', color: 0xf55338 },
-  { x: 0, z: -158, label: 'Crown Keep', color: 0xec9d31 },
-  { x: 145, z: -54, label: 'Pulse Range', color: 0x3089ef },
-  { x: 106, z: 133, label: 'Eight Ball', color: 0x10ab88 },
-  { x: -106, z: 133, label: 'Neon XO', color: 0xe54f99 },
+  { x: -145, z: -54, label: 'Race Island', detail: 'CPU racing', color: 0xf55338 },
+  { x: 0, z: -158, label: 'Thread Club', detail: 'Clothing', color: 0xec9d31 },
+  { x: 145, z: -54, label: 'Blade & Comb', detail: 'Barber', color: 0x3089ef },
+  { x: 106, z: 133, label: 'Eight Ball', detail: 'Pool hall', color: 0x10ab88 },
+  { x: -106, z: 133, label: 'Optic Lab', detail: 'Accessories', color: 0xe54f99 },
 ]

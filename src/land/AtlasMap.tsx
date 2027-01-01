@@ -1,10 +1,10 @@
 import { useState, type CSSProperties } from 'react'
-import { Castle, Flag, Crosshair, Dices, CircleDot, Gem, ArrowUpRight } from 'lucide-react'
-import { games, venues, type Player } from '../../land-model'
+import { Shirt, Flag, Scissors, Glasses, CircleDot, Gem, ArrowUpRight } from 'lucide-react'
+import { venues, type Player } from '../../land-model'
 import { hex, extent } from './atlas'
 
-const places = [{ label: 'Central plaza', x: 0, z: 0, color: 0x9f78ff }, ...venues]
-const icons = [Gem, Flag, Castle, Crosshair, CircleDot, Dices]
+const places = [{ label: 'Central plaza', detail: 'Spawn', x: 0, z: 0, color: 0x9f78ff }, ...venues]
+const icons = [Gem, Flag, Shirt, Scissors, CircleDot, Glasses]
 const at = (x: number, z: number) => ({
   left: 50 + (x * 100) / extent + '%',
   top: 50 + (z * 100) / extent + '%',
@@ -83,7 +83,7 @@ export function AtlasMap({
                 {i ? i + ' · ' : ''}
                 {v.label}
                 <small>
-                  {i ? games[i - 1] : 'Spawn'} · {Math.round(Math.hypot(pos.x - v.x, pos.y - v.z))} m
+                  {v.detail} · {Math.round(Math.hypot(pos.x - v.x, pos.y - v.z))} m
                 </small>
               </b>
               <ArrowUpRight size={16} />

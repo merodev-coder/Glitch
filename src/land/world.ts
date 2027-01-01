@@ -267,15 +267,49 @@ export function world(scene: T.Scene) {
     if (i === 3) {
       add(ink, v.x, 15, z, 9, 9, 9, 0, 3)
       banner('8', v.x, 15, z - 4.5, Math.PI)
-    } else if (i === 2)
-      for (let n = 0; n < 5; n++)
-        add(n % 2 ? 0xffffff : 0xff4053, v.x, 15, z + n * 0.21, 9 - n * 1.6, 9 - n * 1.6, 0.3, 0, 3)
-    else if (i === 0)
+    } else if (i === 2) {
+      for (const offset of [-4, 4]) {
+        for (let k = 0; k < 18; k++)
+          add(
+            [0xe32d54, 0xffffff, 0x245ce9, 0xffffff][k % 4],
+            v.x + offset,
+            1.9 + k * 0.45,
+            z + 5.53,
+            1.12,
+            0.46,
+            1.12,
+            0,
+            1,
+          )
+        for (const h of [1.58, 9.97]) add(ink, v.x + offset, h, z + 5.53, 1.35, 0.38, 1.35, 0, 1)
+      }
+      banner('BARBER', v.x, 11.8, z + 1)
+    } else if (i === 0)
       for (let j = 0; j < 10; j++)
         for (let k = 0; k < 4; k++)
           add((k + j) % 2 ? ink : 0xffffff, v.x + j - 4.5, 11.1 + k, z, 1, 1, 0.3)
-    else if (i === 1) tower(v.x, z - 7, 26, 0x7850c5)
-    else banner('X  O', v.x, 11.8, z, Math.PI)
+    else if (i === 1) {
+      add(v.color, v.x, 13.7, z, 5, 6.4, 1.1)
+      add(v.color, v.x, 15.4, z, 9, 2.9, 1.1)
+      add(ink, v.x, 16.5, z + 0.1, 2.3, 0.9, 1.25)
+      add(ink, v.x, 13.8, z + 0.6, 2, 0.95, 0.18)
+      for (const k of [-1, 1]) add(0xffffff, v.x + k * 0.48, 13.8, z + 0.72, 0.33, 0.4, 0.08)
+    } else {
+      for (const k of [-1, 1]) {
+        add(ink, v.x + k * 2.22, 12.75, z, 4, 3.3, 1)
+        add(0x6be7ed, v.x + k * 2.22, 12.75, z - 0.56, 3.2, 2.5, 0.14)
+        add(0xffffff, v.x + k * 2.22 - 0.7, 13.3, z - 0.66, 0.43, 0.68, 0.1)
+      }
+      add(ink, v.x, 13.85, z, 10, 0.6, 1)
+    }
+    if (i === 1 || i === 2 || i === 4)
+      banner(
+        i === 1 ? 'CLOTHING' : i === 2 ? 'HAIR + FACE' : 'ACCESSORIES',
+        v.x,
+        3.4,
+        z + s * 6.7,
+        s === 1 ? 0 : Math.PI,
+      )
   }
   for (let i = 0; i < 800; i++) {
     const x = rand() * 442 - 221,

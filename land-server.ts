@@ -2,18 +2,8 @@ import { redeemPass } from './land-link.ts'
 import { randomBytes } from 'node:crypto'
 import type { IncomingMessage } from 'node:http'
 import type { RedisClientType } from 'redis'
-import { Chess } from 'chess.js'
 import { economy } from './progression/index.ts'
-import {
-  capacity,
-  edge,
-  venues,
-  games,
-  item,
-  type Match,
-  type Player,
-  type Wallet,
-} from './land-model.ts'
+import { capacity, edge, venues, games, item, type Player, type Wallet } from './land-model.ts'
 import type { Session } from './auth.ts'
 type Visitor = {
   slot: number
@@ -22,30 +12,6 @@ type Visitor = {
   last: number
   expires: number
   activity: boolean
-}
-export function outcome(moves: string[]) {
-  for (const line of ['012', '345', '678', '036', '147', '258', '048', '246'])
-    for (const p of [0, 1])
-      if ([...line].every((n) => moves.includes(n) && moves.indexOf(n) % 2 === p)) return p ? 'O' : 'X'
-  return moves.length === 9 ? 'Draw' : ''
-}
-export function play(game: string, m: Match, id: string, move: string) {
-  if (m.seats.length !== 2 || !m.seats.includes(id)) return
-  const chess = new Chess()
-  if (game === 'Chess') for (const step of m.moves) chess.move(step)
-  const ended = game === 'Chess' ? chess.isGameOver() || m.moves.length >= 300 : !!outcome(m.moves)
-  if (ended) {
-    if (move === 'reset') {
-      m.moves = []
-      m.seats.reverse()
-    }
-    return
-  }
-  if (m.seats[m.moves.length % 2] !== id) return
-  if (game === 'Chess') {
-    if (!chess.moves().includes(move)) return
-  } else if (!/^[0-8]$/.test(move) || m.moves.includes(move)) return
-  m.moves.push(move)
 }
 async function identify(code: string) {
   const client_id = process.env.DISCORD_CLIENT_ID,
@@ -77,10 +43,6 @@ export function plaza(
   allow: (key: string, n: number) => boolean,
 ) {
   const guests = new Map<string, Visitor>()
-  const tables = new Map<string, Match>()
-  function clear(id: string) {
-    for (const [game, m] of tables) if (m.seats.includes(id)) tables.delete(game)
-  }
   return async function handle(req: IncomingMessage, json: (status: number, data: unknown) => void) {
     if (
       req.method !== 'POST' ||
@@ -100,7 +62,6 @@ export function plaza(
       return json(200, { oauth: !!(process.env.DISCORD_CLIENT_ID && process.env.DISCORD_CLIENT_SECRET) })
     const now = Date.now()
     for (const [key, v] of guests) {
-      if (now - v.last > 15000 || now >= v.expires) clear(v.player.id)
       if (now >= v.expires || now - v.last > 120000) guests.delete(key)
     }
     let token = body.token,
@@ -191,17 +152,7 @@ export function plaza(
       if (Number.isFinite(body.heading)) player.heading = body.heading % (Math.PI * 2)
     }
     const game = games.includes(body.game) ? body.game : ''
-    if (player.game !== game) {
-      clear(player.id)
-      player.game = game
-    }
-    let match
-    if (game === 'XO' || game === 'Chess') {
-      match = tables.get(game) ?? { seats: [], moves: [] }
-      if (match.seats.length < 2 && !match.seats.includes(player.id)) match.seats.push(player.id)
-      tables.set(game, match)
-      if (typeof body.move === 'string') play(game, match, player.id, body.move)
-    }
+    player.game = game
     const online = [...guests.values()].filter((v) => now - v.last < 15000)
     const distance = (v: Visitor) => (v.player.x - player.x) ** 2 + (v.player.y - player.y) ** 2
     return json(200, {
@@ -210,7 +161,6 @@ export function plaza(
       access,
       me: player,
       wallet: visitor.wallet,
-      match,
       voice: 'https://discord.com/channels/' + guild,
       players: online
         .filter((v) => v !== visitor && now - v.last < 15000 && distance(v) < 90 ** 2)

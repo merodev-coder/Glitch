@@ -1,7 +1,7 @@
 import { useRef, useState, useEffect } from 'react'
 import * as T from 'three'
 import { rig, lights } from './rig'
-import { item, slots, wardrobe, type Look, type Wallet, type Slot } from '../../land-model'
+import { item, wardrobe, type Look, type Wallet, type Slot } from '../../land-model'
 function Avatar({ look }: { look: Look }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const key = JSON.stringify(look)
@@ -36,9 +36,9 @@ function Avatar({ look }: { look: Look }) {
   }, [key])
   return <canvas className="gl-preview" ref={canvas} />
 }
-export function Closet({ w, buy }: { w: Wallet; buy: (s: string) => void }) {
-  const [slot, pick] = useState<Slot>('Shirt'),
-    [idx, preview] = useState(w.look.Shirt ?? 0)
+export function Closet({ w, buy, slots }: { w: Wallet; buy: (s: string) => void; slots: Slot[] }) {
+  const [slot, pick] = useState<Slot>(slots[0]),
+    [idx, preview] = useState(w.look[slots[0]] ?? 0)
   const sku = slot + '-' + idx,
     cost = w.items.includes(sku) ? 0 : item(sku).price
   return (

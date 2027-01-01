@@ -2,7 +2,7 @@ import { framePacer, frameBudget } from './timing'
 import { chart, drawRadar, miniChart } from './atlas'
 import { useEffect, useRef, useState } from 'react'
 import * as T from 'three'
-import { edge, games, venues, type Player } from '../../land-model'
+import { edge, shopSlots, venues, type Player } from '../../land-model'
 import { gamepad, type Preferences } from './Settings'
 import { world, sign, dispose } from './world'
 import { rig } from './rig'
@@ -91,7 +91,7 @@ export function Island(props: Props) {
       if (live.current.paused) return
       const k = e.key.toLowerCase()
       if (k === 'v' && !e.repeat) live.current.switchView()
-      if (k === 'e' && nearest >= 0) live.current.enter(games[nearest])
+      if (k === 'e' && nearest >= 0) live.current.enter(venues[nearest].label)
       if (k === ' ') e.preventDefault()
       pressed.add(k)
     }
@@ -317,7 +317,7 @@ export function Island(props: Props) {
       <canvas className="gl-world" ref={canvas} />
       {error && (
         <p className="gl-error">
-          Enable hardware acceleration for the 3D plaza. Games are still available below.
+          Enable hardware acceleration for the 3D plaza. The games also require WebGL.
         </p>
       )}
       <button
@@ -335,8 +335,8 @@ export function Island(props: Props) {
         {p.camera} · V
       </button>
       {near >= 0 && (
-        <button className="gl-play" onClick={() => props.enter(games[near])}>
-          E · Play {games[near]}
+        <button className="gl-play" onClick={() => props.enter(venues[near].label)}>
+          E · {shopSlots(venues[near].label) ? 'Enter' : 'Play'} {venues[near].label}
         </button>
       )}
       {pad && !paused && (

@@ -5,25 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { Readable } from 'node:stream'
 import { createClient } from 'redis'
 import { economy } from './progression/index.ts'
-import { plaza, play, outcome } from './land-server.ts'
-test('tables enforce turns, legal moves, finished games and rematch', () => {
-  const t = { moves: [], seats: ['a', 'b'] }
-  for (const [id, m] of [
-    ['a', 'e4'],
-    ['a', 'd4'],
-    ['b', 'e1'],
-    ['b', 'e5'],
-    ['x', 'Nf3'],
-  ])
-    play('Chess', t, id, m)
-  assert.deepEqual(t.moves, ['e4', 'e5'])
-  t.moves = []
-  for (const [i, m] of ['0', '3', '1', '4', '2', '5'].entries()) play('XO', t, t.seats[i % 2], m)
-  assert.equal(t.moves.length, 5)
-  assert.equal(outcome(t.moves), 'X')
-  play('XO', t, 'a', 'reset')
-  assert.deepEqual(t.seats, ['b', 'a'])
-})
+import { plaza } from './land-server.ts'
 test(
   'land shares movement and purchases, isolates servers and spends demo balance first',
   { skip: !process.env.REDIS_TEST_URL },
@@ -64,15 +46,16 @@ test(
       b = await run('b', { join: true })
     assert.equal(a.wallet.bonus, 4)
     assert.equal((await run('b', { token: a.token, sku: 'Shirt-1' })).code, 401)
-    const saved = await run('a', { token: a.token, x: 62, y: 57, sku: 'Shirt-1', game: 'XO' })
+    const saved = await run('a', { token: a.token, x: 62, y: 57, sku: 'Shirt-1', game: 'Race Island' })
     assert.equal(saved.wallet.points, 19)
     assert.equal(saved.wallet.bonus, 0)
     await svc.wear('a', 'Shirt-1')
     assert.equal((await svc.profile('a')).points, 19)
-    const peer = await run('b', { token: b.token, game: 'XO' })
+    const peer = await run('b', { token: b.token, game: 'Race Island' })
     assert.equal(peer.players[0].x, 62)
     assert.equal(peer.players[0].look.Shirt, 1)
-    assert.deepEqual(peer.match.seats, ['a', 'b'])
+    assert.equal(peer.players[0].game, 'Race Island')
+    assert.equal(peer.match, undefined)
     assert.equal((await run('a', { token: a.token }, make('another'))).code, 401)
     await assert.rejects(svc.wear('b', 'Watch-3'), /enough/)
     const pass = await issuePass(db, g, 'c', 'Casey')
