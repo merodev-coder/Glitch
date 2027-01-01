@@ -1,3 +1,4 @@
+import { invite } from './land-invite.ts'
 import { issuePass } from './land-link.ts'
 import {
   ApplicationCommandType,
@@ -95,18 +96,12 @@ export async function dispatch(i: Interaction, name: string, db: RedisClientType
   const config = switches(db, i.guildId)
   const entry = directory.find((e) => e.name === name)!
   const disabled = await config.read()
-  if (isDisabled(name, disabled))
+  if (isDisabled(name, disabled) || (name === 'line' && isDisabled('land', disabled)))
     return i.reply({ content: 'Disabled for this server.', flags: MessageFlags.Ephemeral })
   if (!reserved.includes(entry)) return execute(i, db, name)
   const link = name === 'land' && i.options.getBoolean('link')
-  if (name === 'land' && !link && process.env.DISCORD_ACTIVITY_ENABLED !== 'false') {
-    try {
-      return await i.launchActivity()
-    } catch (error) {
-      // A rejected launch can still receive a private reply. Never retry an uncertain acknowledgement.
-      const { status, code } = (error ?? {}) as { status?: number; code?: number }
-      if (i.replied || i.deferred || code === 40060 || (status !== 400 && status !== 403)) throw error
-    }
+  if ((name === 'land' || name === 'line') && !link) {
+    return i.reply(invite(i.client.user?.displayAvatarURL?.()))
   }
   await i.deferReply({ flags: MessageFlags.Ephemeral })
   const respond = (content: string) => i.editReply({ content, allowedMentions: { parse: [] } })
@@ -119,12 +114,6 @@ export async function dispatch(i: Interaction, name: string, db: RedisClientType
         '**. Open Players in the Activity and enter it within two minutes. Never share this code. It gives access to your player and wardrobe.',
     )
   }
-  if (name === 'land')
-    return respond(
-      'Open Glitch Land · ' +
-        (process.env.PUBLIC_ORIGIN || 'https://glitch.merodev1310.workers.dev').replace(/\/$/, '') +
-        '/?land · Join the same Discord voice channel to talk.',
-    )
   const admin = i.member.permissions.has(P.ManageGuild) && i.memberPermissions.has(P.ManageGuild)
   if (entry.category === 'Controls') {
     if (!admin) return respond('Manage Server is required.')

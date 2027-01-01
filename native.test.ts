@@ -1,3 +1,4 @@
+import { launch, playId } from './land-invite.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { RedisClientType } from 'redis'
@@ -32,38 +33,40 @@ test('offline and disabled command settings stop execution before the handler', 
   }
 })
 
-test('land launches before deferring and falls back only on a rejected interaction', async (t) => {
+test('both invitations are public and the Play button launches privately for each click', async (t) => {
   const original = process.env.DISCORD_ACTIVITY_ENABLED
   t.after(() => {
     if (original === undefined) delete process.env.DISCORD_ACTIVITY_ENABLED
     else process.env.DISCORD_ACTIVITY_ENABLED = original
   })
   delete process.env.DISCORD_ACTIVITY_ENABLED
-  const calls: string[] = []
-  let error: unknown
-  const i = {
-    guildId: '123',
-    options: { getBoolean: () => false },
+  for (const name of ['land', 'line']) {
+    const i = {
+      guildId: '123',
+      client: {},
+      options: { getBoolean: () => false },
+      reply: (payload: unknown) => payload,
+    } as unknown as Interaction
+    const result = (await dispatch(i, name, null)) as any
+    assert.equal(result.flags, undefined)
+    assert.equal(result.components[0].components[0].custom_id, playId)
+    assert.equal(result.components[0].components[0].label, 'Play')
+    const denied = (await dispatch(i, name, {
+      isReady: true,
+      sMembers: async () => ['land'],
+    } as unknown as RedisClientType)) as any
+    assert.equal(denied.flags, MessageFlags.Ephemeral)
+  }
+  let attempts = 0
+  const button = {
     launchActivity: async () => {
-      calls.push('launch')
-      if (error) throw error
+      if (++attempts === 3) throw { status: 403 }
     },
-    deferReply: async () => calls.push('defer'),
-    editReply: async ({ content }: { content: string }) => calls.push(content),
-    reply: async () => calls.push('disabled'),
-  } as unknown as Interaction
-  await dispatch(i, 'land', null)
-  assert.deepEqual(calls.splice(0), ['launch'])
-  await dispatch(i, 'land', {
-    isReady: true,
-    sMembers: async () => ['land'],
-  } as unknown as RedisClientType)
-  assert.deepEqual(calls.splice(0), ['disabled'])
-  error = { status: 403 }
-  await dispatch(i, 'land', null)
-  assert.deepEqual(calls.splice(0, 2), ['launch', 'defer'])
-  assert.match(calls.shift()!, /\?land/)
-  error = new Error('timeout')
-  await assert.rejects(dispatch(i, 'land', null), /timeout/)
-  assert.deepEqual(calls, ['launch'])
+    reply: (p: unknown) => p,
+  } as unknown as Parameters<typeof launch>[0]
+  await launch(button)
+  await launch(button)
+  const fallback = (await launch(button)) as any
+  assert.equal(attempts, 3)
+  assert.equal(fallback.flags, MessageFlags.Ephemeral)
 })

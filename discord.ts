@@ -1,3 +1,4 @@
+import { playId, launch } from './land-invite.ts'
 import { usageGuard } from './usage.ts'
 import { enterId, raffle, keyFor } from './bot/giveaway.ts'
 import { Feedback } from './bot/core.ts'
@@ -147,7 +148,9 @@ export async function syncCommands(
   const existing = await guild.commands.fetch()
   if (canRestore && !managed.size && originalCommands([...existing.keys()])) {
     const original = layout(builtins).specs
-    if (existing.every((cmd) => original.some((spec) => cmd.type === spec.type && cmd.name === spec.name))) {
+    if (
+      existing.every((cmd) => original.some((spec) => cmd.type === spec.type && cmd.name === spec.name))
+    ) {
       for (const id of existing.keys()) managed.add(id)
     }
   }
@@ -456,6 +459,35 @@ export function startDiscord(
   client.on(Events.InteractionCreate, async (event) => {
     if (
       event.isButton() &&
+      event.customId === playId &&
+      event.inCachedGuild() &&
+      event.guildId === guildId &&
+      event.message.author.id === client.user?.id
+    ) {
+      try {
+        if (
+          !guard.command(event.user.id) ||
+          !db?.isReady ||
+          isDisabled('land', await switches(db, guildId).read())
+        ) {
+          await event.reply({
+            flags: MessageFlags.Ephemeral,
+            content: 'Glitch Land is unavailable. Try again later.',
+          })
+        } else await launch(event)
+      } catch {
+        if (!event.replied && !event.deferred)
+          await event
+            .reply({
+              flags: MessageFlags.Ephemeral,
+              content: 'Could not launch. Try again from a voice channel.',
+            })
+            .catch(() => {})
+      }
+      return
+    }
+    if (
+      event.isButton() &&
       event.customId === enterId &&
       event.inCachedGuild() &&
       event.guildId === guildId &&
@@ -535,7 +567,10 @@ export function startDiscord(
         .reply({ content: 'This command is disabled.', flags: MessageFlags.Ephemeral })
         .catch(() => {})
   })
-  async function memberEvent(member: GuildMember | PartialGuildMember, type: 'join' | 'leave' | 'boost') {
+  async function memberEvent(
+    member: GuildMember | PartialGuildMember,
+    type: 'join' | 'leave' | 'boost',
+  ) {
     if (member.guild.id !== guildId) return
     for (const flow of getFlows()) {
       if (flow.enabled && flow.nodes.some((n) => n.type === type)) {
@@ -579,7 +614,8 @@ export function startDiscord(
     void client.login(token).catch(() => {
       error = 'Discord login failed. Check the token and Server Members Intent, then restart.'
     })
-  } else if (token || guildId) error = 'Set both DISCORD_TOKEN and a valid DISCORD_GUILD_ID, then restart.'
+  } else if (token || guildId)
+    error = 'Set both DISCORD_TOKEN and a valid DISCORD_GUILD_ID, then restart.'
   return {
     status,
     sync,
