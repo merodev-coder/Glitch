@@ -67,7 +67,9 @@ function SuggestionDemo() {
           <img width="36" height="36" src="/glitch-mono.png" alt="" />
           <div>
             <strong>Glitch</strong>
-            <p>{preview.find((effect) => effect.type === 'send')?.message.replace(/\*\*(.+?)\*\*/, '$1')}</p>
+            <p>
+              {preview.find((effect) => effect.type === 'send')?.message.replace(/\*\*(.+?)\*\*/, '$1')}
+            </p>
             {preview
               .filter((effect) => effect.type === 'react')
               .map((effect) => effect.message)
@@ -166,6 +168,7 @@ export default function Landing({ open, invite, login, signIn, signedOut, pendin
           <button onClick={() => visit('lp-commands')}>Commands</button>
           <button onClick={() => visit('lp-levels')}>Rewards</button>
           <button onClick={() => visit('lp-build')}>Workflows</button>
+          <button onClick={() => location.assign('/?land')}>Land</button>
           <button onClick={() => visit('lp-faq')}>FAQ</button>
         </nav>
         <button className="lp-shortcut" disabled={pending} onClick={login ? () => open('home') : signIn}>
@@ -181,7 +184,9 @@ export default function Landing({ open, invite, login, signIn, signedOut, pendin
           <div className="raster bottom" aria-hidden="true" />
           <Title />
           <div className="intro">
-            <p>Your Discord bot, your rules. Run the chat, reward regulars and build commands for free.</p>
+            <p>
+              Your Discord bot, your rules. Run the chat, reward regulars and build commands for free.
+            </p>
             <div className="actions">
               {invite ? (
                 <a className="lp-cta" href={invite} target="_blank" rel="noreferrer">
@@ -219,7 +224,8 @@ export default function Landing({ open, invite, login, signIn, signedOut, pendin
             <span className="eyebrow">05 / Levels & themes</span>
             <h2>Reward your regulars.</h2>
             <p>
-              Turn chat activity into XP. Members climb the leaderboard and spend points on dashboard themes.
+              Turn chat activity into XP. Members climb the leaderboard and spend points on dashboard
+              themes.
             </p>
             <button className="lp-link" onClick={() => open('rewards')}>
               Explore rewards <ArrowUpRight />

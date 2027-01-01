@@ -239,4 +239,19 @@ function App() {
     </Suspense>
   )
 }
-createRoot(document.getElementById('root')!).render(<App />)
+const Land = lazy(() => import('./land/Land'))
+const query = new URLSearchParams(location.search)
+if (location.hash === '#dashboard' && sessionStorage.getItem('returnLand')) {
+  sessionStorage.removeItem('returnLand')
+  history.replaceState(null, '', '/?land')
+  query.set('land', '')
+}
+createRoot(document.getElementById('root')!).render(
+  query.has('land') || query.has('frame_id') ? (
+    <Suspense fallback="Loading Glitch Land…">
+      <Land />
+    </Suspense>
+  ) : (
+    <App />
+  ),
+)
