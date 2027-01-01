@@ -151,7 +151,7 @@ export function poolWorld(scene: T.Scene, t: Table) {
   dots.frustumCulled = false
   scene.add(dots)
   const mat = new T.Matrix4()
-  return function render(angle: number, power: number, canAim: boolean, elapsed: number) {
+  return function render(angle: number, power: number, canAim: boolean, elapsed: number, stroke = 0) {
     const cue = t.balls[0]
     t.balls.forEach((b, i) => {
       const { mesh, shadow } = balls[i]
@@ -167,7 +167,7 @@ export function poolWorld(scene: T.Scene, t: Table) {
     if (!canAim) return
     const dx = Math.cos(angle),
       dz = Math.sin(angle),
-      back = R + 0.04 + power * 0.013
+      back = R + 0.04 + power * 0.013 * (1 - stroke ** 2)
     stick.position.set(cue.x - back * dx, base + R, cue.z - back * dz)
     stick.rotation.set(0, -angle, -0.083, 'YXZ')
     const g = guide(t.balls, angle)

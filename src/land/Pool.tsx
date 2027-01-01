@@ -16,12 +16,14 @@ export function Pool({ p, exit }: { p: Preferences; exit: () => void }) {
     [, redraw] = useState(0)
   const refresh = () => redraw((i) => i + 1)
   const c = useRef<HTMLCanvasElement>(null)
+  const stroke = useRef<{ angle: number; power: number; progress: number } | null>(null)
   const user = !cpu || !table.turn
-  const ready = user && !table.running && table.win < 0
+  const ready = user && !stroke.current && !table.running && table.win < 0
   const onEight = table.solid !== -1 && !remaining(table, table.turn).length
   const state = useRef({ angle, power, top })
   state.current = { angle, power, top }
   const restart = (bot = cpu) => {
+    stroke.current = null
     mode(bot)
     reset(rack())
     force(90)
@@ -30,7 +32,7 @@ export function Pool({ p, exit }: { p: Preferences; exit: () => void }) {
   const player = (seat: number) => (seat ? (cpu ? 'CPU' : 'Player 2') : cpu ? 'You' : 'Player 1')
   const hit = () => {
     if (ready) {
-      shoot(table, angle, power)
+      stroke.current = { angle, power, progress: 0 }
       refresh()
     }
   }
@@ -44,7 +46,7 @@ export function Pool({ p, exit }: { p: Preferences; exit: () => void }) {
     const ray = new T.Raycaster(),
       plane = new T.Plane(new T.Vector3(0, 1, 0), -0.686)
     function pointer(e: PointerEvent) {
-      if (table.running || table.win >= 0 || (cpu && table.turn)) return
+      if (stroke.current || table.running || table.win >= 0 || (cpu && table.turn)) return
       if (e.type === 'pointerdown') canvas.setPointerCapture(e.pointerId)
       else if (!canvas.hasPointerCapture(e.pointerId)) return
       const b = canvas.getBoundingClientRect()
@@ -69,7 +71,9 @@ export function Pool({ p, exit }: { p: Preferences; exit: () => void }) {
         return
       }
       if (table.solid >= 0 && !remaining(table, table.turn).length) {
-        const pocket = pockets.findIndex(([x, z]) => Math.hypot(x - pt.x, z - pt.z) < 1.25)
+        const pocket = pockets.findIndex(
+          ([x, z]) => Math.hypot(x - pt.x, z - pt.z) < (p.assist ? 1.85 : 1.25),
+        )
         if (pocket >= 0) {
           table.called = pocket
           refresh()
@@ -107,7 +111,16 @@ export function Pool({ p, exit }: { p: Preferences; exit: () => void }) {
       cam.up.set(portrait ? 1 : 0, 0, portrait ? 0 : -1)
       cam.lookAt(0, 0, 0)
       cam.updateProjectionMatrix()
-      if (table.running) {
+      if (stroke.current) {
+        const shot = stroke.current
+        shot.progress = Math.min(1, shot.progress + dt / 0.15)
+        if (shot.progress === 1) {
+          shoot(table, shot.angle, shot.power)
+          if (p.vibrate && (!cpu || !table.turn)) navigator.vibrate?.(20)
+          stroke.current = null
+          refresh()
+        }
+      } else if (table.running) {
         accumulator += dt
         while (accumulator >= 1 / 360 && table.running) {
           step(table, 1 / 360)
@@ -124,15 +137,17 @@ export function Pool({ p, exit }: { p: Preferences; exit: () => void }) {
           table.hand = false
           const shot = plan(table)
           table.called = shot.pocket
-          shoot(table, shot.angle, shot.power)
+          stroke.current = { angle: shot.angle, power: shot.power, progress: 0 }
           refresh()
         }
       }
       render(
-        angle,
-        power,
-        !table.running && !table.hand && table.win === -1 && (!cpu || table.turn === 0),
+        stroke.current?.angle ?? angle,
+        stroke.current?.power ?? power,
+        !!stroke.current ||
+          (!table.running && !table.hand && table.win === -1 && (!cpu || table.turn === 0)),
         dt,
+        stroke.current?.progress,
       )
       renderer.render(scene, cam)
     }
@@ -144,7 +159,7 @@ export function Pool({ p, exit }: { p: Preferences; exit: () => void }) {
       dispose(scene)
       renderer.dispose()
     }
-  }, [table, cpu, p.fps, p.resolution])
+  }, [table, cpu, p.fps, p.resolution, p.assist, p.vibrate])
   const degrees = ((((angle * 180) / Math.PI) % 360) + 360) % 360
   return (
     <div className="gl-arena pool-arena">
@@ -175,7 +190,7 @@ export function Pool({ p, exit }: { p: Preferences; exit: () => void }) {
           </div>
         ))}
         <button
-          disabled={table.running}
+          disabled={table.running || !!stroke.current}
           onClick={() => restart(!cpu)}
           title="Switch opponent and start a fresh rack"
         >
@@ -209,7 +224,7 @@ export function Pool({ p, exit }: { p: Preferences; exit: () => void }) {
                 type="range"
                 aria-label="Cue angle"
                 min="0"
-                max="360"
+                max="359.9"
                 step=".1"
                 value={degrees}
                 disabled={!ready}

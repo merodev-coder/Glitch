@@ -63,10 +63,29 @@ export function buildRace(scene: T.Scene, track: Track) {
   ocean.rotation.x = -Math.PI / 2
   ocean.position.y = -3
   scene.add(ocean)
-  const island = new T.Mesh(
-    new T.CylinderGeometry(192, 202, 5, 48),
-    new T.MeshLambertMaterial({ color: route.ground }),
-  )
+  // Share the same irregular coastline across the beach and the two bands of surf.
+  function coast(radius: number, height: number) {
+    const geo = new T.CylinderGeometry(radius, radius + 6, height, 144)
+    const points = geo.getAttribute('position')
+    for (let i = 0; i < points.count; i++) {
+      const x = points.getX(i),
+        z = points.getZ(i)
+      const a = Math.atan2(z, x)
+      const f = 1 + (6 * Math.sin(a * 5) + 4 * Math.cos(a * 9) + 2 * Math.sin(a * 17)) / 192
+      points.setXYZ(i, x * f, points.getY(i), z * f)
+    }
+    geo.computeVertexNormals()
+    return geo
+  }
+  for (const [r, color] of [
+    [209, night ? 0x352070 : 0x50dce2],
+    [197, night ? 0x7044aa : 0xd9fbef],
+  ]) {
+    const surf = new T.Mesh(coast(r, 0.2), new T.MeshBasicMaterial({ color }))
+    surf.position.y = r === 197 ? -2.85 : -2.94
+    scene.add(surf)
+  }
+  const island = new T.Mesh(coast(192, 5), new T.MeshLambertMaterial({ color: route.ground }))
   island.position.y = -3.2
   scene.add(island)
   const vertices: number[] = [],
@@ -166,13 +185,36 @@ export function buildRace(scene: T.Scene, track: Track) {
         )
     }
   }
-  for (let i = 0; i < 48; i++) {
-    const a = (i * Math.PI) / 24,
-      h = 30 + rand() * 62,
-      x = 225 * Math.cos(a),
-      z = 225 * Math.sin(a)
-    prop(route.hill, x, h * 0.38, z, 74, h, 72, 1)
-    if (index === 2) prop(0xffffff, x, h * 0.77, z, 20, h * 0.27, 20, 1)
+  for (let i = 0; i < 96; i++) {
+    const a = (i * Math.PI) / 48,
+      r = 200 + rand() * 45
+    const x = r * Math.cos(a),
+      z = r * Math.sin(a)
+    const ridge = Math.sin(3 * a + index) + 0.45 * Math.cos(7 * a)
+    if (ridge < 0.1 || night) {
+      const size = rand() * 11 + 3
+      prop(night ? 0x553d82 : 0x79778a, x, -3, z, size, size * 0.72, size * 1.23, 2, a)
+    } else {
+      const h = 10 + (rand() * 41 + 25) * ridge
+      const w = 25 + rand() * 39
+      prop(route.hill, x, h * 0.38 - 3, z, w, h, w, 1, a)
+      if (index === 2) prop(0xffffff, x, h * 0.77 - 3, z, w * 0.27, h * 0.27, w * 0.27, 1, a)
+    }
+  }
+  for (let i = 0; i < 480; i++) {
+    const a = rand() * Math.PI * 2,
+      r = 218 + rand() * 310
+    prop(
+      night ? 0x6953a9 : 0x95f6f6,
+      Math.sin(a) * r,
+      -2.92,
+      Math.cos(a) * r,
+      3 + rand() * 10,
+      0.04,
+      0.8,
+      0,
+      a,
+    )
   }
   for (const [i, batch] of batches.entries()) {
     if (!batch.length) continue

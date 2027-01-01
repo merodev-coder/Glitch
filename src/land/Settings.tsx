@@ -220,9 +220,9 @@ export function Settings({
             <button onClick={() => tone(p)}>Test sound</button>
           </>,
           <>
-            {row('assist', 'Larger targets')}
+            {row('assist', 'Larger pocket selection')}
             {row('contrast', 'High contrast labels')}
-            {row('vibrate', 'Hit vibration')}
+            {row('vibrate', 'Cue vibration')}
             <p>Vibration requires a supported device.</p>
           </>,
         ][tab]
