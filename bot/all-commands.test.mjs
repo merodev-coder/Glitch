@@ -207,7 +207,7 @@ test(
               reply = { content: 'Glitch Land launched', allowedMentions: { parse: [] } }
             },
             reply: (data) => {
-              if (name === 'land' || name === 'line') reply = data
+              if (name === 'land' || name === 'line' || name === 'velvet') reply = data
               else assert.fail(data.content)
             },
             editReply: (data) => {
@@ -342,6 +342,7 @@ test(
     await run('unlock', /restored/)
     await run('land', /Glitch Land/)
     await run('line', /Glitch Land/)
+    await run('velvet', /Velvet Signal/)
     await run('give points', /50 demo points/, { ...user, amount: 50 })
     await run('daily', /Balance/)
     await run('work', /Balance/)

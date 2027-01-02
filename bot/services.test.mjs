@@ -10,11 +10,11 @@ import { choices, splitTeams, discordTime } from './extras.ts'
 import { native } from '../native.ts'
 import { layout } from '../command-layout.ts'
 
-test('103 built-ins leave custom names available by packing other commands', () => {
-  assert.equal(native.length, 103)
+test('104 built-ins leave custom names available by packing other commands', () => {
+  assert.equal(native.length, 104)
   const plan = layout([{ name: 'suggest', description: 'Send feedback' }, ...native])
   assert.equal(plan.specs.length, 100)
-  for (const n of ['land', 'line', 'suggest', 'ticket', 'giveaway', 'configure'])
+  for (const n of ['land', 'line', 'velvet', 'suggest', 'ticket', 'giveaway', 'configure'])
     assert.equal(plan.labels[n], '/' + n)
   for (const [n, label] of Object.entries(plan.labels)) {
     const [root, child] = label.slice(1).split(' ')

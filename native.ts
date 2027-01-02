@@ -18,6 +18,7 @@ import { rewardError } from './membership.ts'
 const optionalUser = { ...user, required: false }
 const amount = int('amount', 'Number of points', 1_000_000)
 const options: Record<string, ApplicationCommandOptionData[]> = {
+  velvet: [bool('link', 'Get a private player code for Velvet Signal', false)],
   land: [bool('link', 'Get a private code to connect your player inside Glitch Land', false)],
   give: [
     sub('points', 'Give cosmetic-only Glitch Land points', [
@@ -99,15 +100,22 @@ export async function dispatch(i: Interaction, name: string, db: RedisClientType
   if (isDisabled(name, disabled) || (name === 'line' && isDisabled('land', disabled)))
     return i.reply({ content: 'Disabled for this server.', flags: MessageFlags.Ephemeral })
   if (!reserved.includes(entry)) return execute(i, db, name)
-  const link = name === 'land' && i.options.getBoolean('link')
-  if ((name === 'land' || name === 'line') && !link) {
-    return i.reply(invite(i.client.user?.displayAvatarURL?.()))
+  const velvet = name === 'velvet'
+  const link = (velvet || name === 'land') && i.options.getBoolean('link')
+  if ((velvet || name === 'land' || name === 'line') && !link) {
+    return i.reply(invite(i.client.user?.displayAvatarURL?.(), velvet))
   }
   await i.deferReply({ flags: MessageFlags.Ephemeral })
   const respond = (content: string) => i.editReply({ content, allowedMentions: { parse: [] } })
   if (link) {
-    if (!db) return respond('Glitch Land is offline. Try again later.')
-    const pass = await issuePass(db, i.guildId, i.user.id, i.user.username)
+    if (!db) return respond('Player linking is offline. Try again later.')
+    const pass = await issuePass(db, i.guildId, i.user.id, i.user.username, velvet ? 'velvet' : 'land')
+    if (velvet)
+      return respond(
+        'Your private Velvet Signal code is **' +
+          pass +
+          '**. Select Link Discord in Velvet Signal and enter it within two minutes. Never share this login code. Share only your seven-character table code.',
+      )
     return respond(
       'Your private Glitch Land code is **' +
         pass +

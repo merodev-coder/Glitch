@@ -1,4 +1,4 @@
-import { playId, launch } from './land-invite.ts'
+import { playId, velvetId, launch } from './land-invite.ts'
 import { usageGuard } from './usage.ts'
 import { enterId, raffle, keyFor } from './bot/giveaway.ts'
 import { Feedback } from './bot/core.ts'
@@ -459,7 +459,7 @@ export function startDiscord(
   client.on(Events.InteractionCreate, async (event) => {
     if (
       event.isButton() &&
-      event.customId === playId &&
+      (event.customId === playId || event.customId === velvetId) &&
       event.inCachedGuild() &&
       event.guildId === guildId &&
       event.message.author.id === client.user?.id
@@ -468,11 +468,11 @@ export function startDiscord(
         if (
           !guard.command(event.user.id) ||
           !db?.isReady ||
-          isDisabled('land', await switches(db, guildId).read())
+          isDisabled(event.customId === velvetId ? 'velvet' : 'land', await switches(db, guildId).read())
         ) {
           await event.reply({
             flags: MessageFlags.Ephemeral,
-            content: 'Glitch Land is unavailable. Try again later.',
+            content: 'This game is unavailable. Try again later.',
           })
         } else await launch(event)
       } catch {
