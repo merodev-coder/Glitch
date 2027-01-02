@@ -14,7 +14,7 @@ try {
 
   const go = async (name) => {
     await button('Games')
-    assert.equal(await page.locator('.gl-window .gl-option').count(), 3)
+    assert.equal(await page.locator('.gl-window .gl-option').count(), 2)
     await page.locator('.gl-option').filter({ hasText: name }).first().click()
   }
   await go('Race Island')

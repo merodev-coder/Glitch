@@ -114,6 +114,7 @@ try {
  </script><iframe width="1000" height="600" src="${proxy}/?frame_id=demo&instance_id=test&platform=desktop"></iframe>`,
     }),
   )
+  await page.route('**/api/activity', (r) => r.fulfill({ json: { game: 'land' } }))
   await page.goto('https://discord.com/mock')
   const frame = page.frameLocator('iframe')
   await frame.getByLabel('Private player code').fill('ABC123ABC123')
@@ -123,6 +124,27 @@ try {
   assert.ok(paired)
   assert.deepEqual(errors, [])
   console.log('Discord iframe handshake and private player link passed')
+  let tries = 0,
+    linked = false
+  await page.route('**/api/activity', (r) => {
+    assert.equal(r.request().postDataJSON().instance, 'test')
+    return r.fulfill({ json: { game: ++tries === 1 ? null : 'velvet' } })
+  })
+  await page.route('**/api/velvet', (r) => {
+    const body = r.request().postDataJSON()
+    if (body.activity) return r.fulfill({ json: { oauth: false } })
+    if (body.pass === 'ABCDABCD1234') linked = true
+    return r.fulfill({ json: { token: 'test', me: { id: 'club' }, signal: {} } })
+  })
+  await page.reload()
+  await frame.getByRole('button', { name: 'Link Discord to play with friends' }).click()
+  await frame.getByLabel('Private player code').fill('ABCDABCD1234')
+  await frame.getByRole('button', { name: 'Link player' }).click()
+  await frame.getByRole('button', { name: 'Create table' }).waitFor()
+  assert.equal(await frame.locator('.gl-land').count(), 0)
+  assert.ok(linked)
+  assert.deepEqual(errors, [])
+  console.log('Velvet launched and linked independently in a Discord iframe after a delayed callback')
 } finally {
   await browser.close()
   await server.close()

@@ -4,13 +4,13 @@ import assert from 'node:assert/strict'
 import { Readable } from 'node:stream'
 import { randomUUID } from 'node:crypto'
 import { createClient } from 'redis'
-import { plaza } from './land-server.ts'
+import { club } from './velvet-server.ts'
 const url = process.env.REDIS_TEST_URL
 assert.equal(new URL(url).hostname, '127.0.0.1')
 const db = createClient({ url })
 await db.connect()
 const guild = randomUUID()
-const handle = plaza(
+const handle = club(
   guild,
   db,
   async (req) => ({ session: { authenticated: true, id: req.id, login: req.id } }),
@@ -25,7 +25,7 @@ async function seat(id, width, height) {
   const p = await browser.newPage({ viewport: { width, height } })
   p.on('pageerror', (e) => errors.push(e.message))
   p.setDefaultTimeout(18000)
-  await p.route('**/api/land', async (route) => {
+  await p.route('**/api/velvet', async (route) => {
     const req = Object.assign(Readable.from([route.request().postData()]), {
       method: 'POST',
       id,
@@ -40,10 +40,13 @@ async function seat(id, width, height) {
       return route.fulfill({ status, json })
     })
   })
-  await p.goto('http://127.0.0.1:42849/?land')
-  await p.getByText('Online', { exact: true }).waitFor({ state: 'attached' })
-  await btn(p, 'Games').click()
-  await p.getByText('Velvet Signal', { exact: true }).click()
+  await p.route('**/api/land', (r) => {
+    errors.push('Unexpected plaza request')
+    return r.abort()
+  })
+  await p.goto('http://127.0.0.1:42849/?velvet')
+  await btn(p, 'Create table').waitFor()
+  assert.equal(await p.locator('.gl-land').count(), 0)
   return p
 }
 try {
@@ -71,8 +74,10 @@ try {
     await b.locator('.vs-award small').textContent(),
   )
   await a.getByText(/Round 2/).waitFor()
-  await btn(b, 'Plaza').click()
+  await btn(b, 'Leave').click()
   await btn(b, 'Leave now').click()
+  await btn(b, 'Create table').waitFor()
+  await b.getByRole('dialog').waitFor({ state: 'hidden' })
   await a.locator('.vs-label').getByText(/CPU/).waitFor()
   assert.deepEqual(errors, [])
   console.log(
