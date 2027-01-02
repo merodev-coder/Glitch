@@ -38,7 +38,7 @@ export function tools() {
     h = w,
     d = w,
   ) {
-    const o = add(g, new T.SphereGeometry(1, 28, 18), c, x, y, z)
+    const o = add(g, new T.SphereGeometry(1, w > 0.19 ? 28 : 14, w > 0.19 ? 18 : 10), c, x, y, z)
     o.scale.set(w, h, d)
     return o
   }

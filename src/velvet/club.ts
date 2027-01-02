@@ -192,7 +192,7 @@ export function club(scene: T.Scene, { box, add, line, ring, ball, bake }: Tools
       [0.19, 0.073, 0.285, amber],
       [0.35, 0.102, 0.04, gold],
       [0.398, 0.036, 0.085, gold],
-    ]) {
+    ] as const) {
       add(set, new T.CylinderGeometry(r, r, h, 24), c, x, y, z)
     }
     for (let k = 0; k < 4; k++)

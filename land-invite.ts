@@ -8,7 +8,8 @@ export function invite(icon?: string) {
         color: 0x5854da,
         author: { name: 'Game Invitation' },
         title: 'Glitch Land',
-        description: 'Join the plaza, race a CPU on four circuits or play a round of 8-ball.',
+        description:
+          'Open Games → Velvet Signal for a private bluffing table, or join the plaza for racing and 8-ball.',
         ...(icon ? { thumbnail: { url: icon } } : {}),
       },
     ],
