@@ -101,7 +101,7 @@ export function patron(k: number, { add, ball, line, plate, bake, ring }: Tools)
           size = 0.169 * (1 - i / 38)
         const horn = add(
           side,
-          new T.CylinderGeometry(size * 0.983, size, 0.066, 24),
+          new T.CylinderGeometry(size * 0.983, size, 0.093, 24),
           i % 5 ? 0x342035 : gold,
           ...v.toArray(),
         )

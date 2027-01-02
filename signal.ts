@@ -38,6 +38,7 @@ function view(r: Room, id: string, now: number) {
   const me = r.seats.findIndex((s) => s.id === id)
   const { claim } = r
   return {
+    host: r.seats.findIndex((s) => s.id),
     me,
     code: r.code,
     version: r.version,

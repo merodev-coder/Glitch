@@ -149,10 +149,21 @@ export default function Velvet({ p, online, send, exit, link, reply }: Props) {
   const visit = useMemo(() => tables(), [])
   const response = local ?? reply
   const v = response?.room
+  const [notice, notify] = useState('')
+  useEffect(() => {
+    if (response?.error) notify(response.error)
+    else if (v) notify('')
+  }, [response?.error, !!v])
+  useEffect(() => {
+    if (notice) {
+      const timer = setTimeout(() => notify(''), 3200)
+      return () => clearTimeout(timer)
+    }
+  }, [notice])
   const playing = v && v.stage !== 'lobby',
     echo = (v?.mode ?? mode) === 'Echo'
   const challenge = v?.claim
-  const owner = v && v.seats.findIndex((s) => !s.bot) === v.me
+  const owner = v && v.host === v.me
   useEffect(() => {
     if (!local) return
     const timer = setInterval(() => setLocal(visit('guest', 'You')), 240)
@@ -241,7 +252,7 @@ export default function Velvet({ p, online, send, exit, link, reply }: Props) {
               <p>
                 {echo
                   ? 'Hide three dice. Raise the bid or expose a bluff.'
-                  : 'Pass a secret hand. Claim the table’s symbol or bluff your way through.'}{' '}
+                  : 'Play your cards face down. Claim the table’s symbol or bluff your way through.'}{' '}
                 First to three keys wins.
               </p>
               <div className="vs-mask">
@@ -365,8 +376,9 @@ export default function Velvet({ p, online, send, exit, link, reply }: Props) {
                 </b>
                 <span>
                   {challenge
-                    ? v.seats[challenge.owner].name +
-                      ' claims ' +
+                    ? (challenge.owner === v.me
+                        ? 'You claim '
+                        : v.seats[challenge.owner].name + ' claims ') +
                       challenge.count +
                       ' × ' +
                       (echo ? die[challenge.face] + ' ' + challenge.face : suits[challenge.face])
@@ -411,7 +423,7 @@ export default function Velvet({ p, online, send, exit, link, reply }: Props) {
           )}
         </>
       )}
-      {response?.error && <aside role="alert">{response.error}</aside>}
+      {notice && <aside role="alert">{notice}</aside>}
       {panel && (
         <div className="vs-veil" onClick={() => show('')}>
           <section role="dialog" aria-label={panel} onClick={(e) => e.stopPropagation()}>

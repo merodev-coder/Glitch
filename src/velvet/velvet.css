@@ -499,3 +499,16 @@
     font-size: 23px;
   }
 }
+
+@media (max-aspect-ratio: 5/4) and (min-height: 561px) {
+  .vs-live canvas {
+    top: 3%;
+    height: 60%;
+  }
+  .vs-live .vs-label {
+    top: min(56%, calc(100% - 284px));
+  }
+  .vs-live .vs-desk {
+    bottom: 4%;
+  }
+}
