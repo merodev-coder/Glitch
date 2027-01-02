@@ -1,4 +1,4 @@
-import { issuePass } from './land-link.ts'
+import { issuePass, redeemPass } from './land-link.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
@@ -58,7 +58,12 @@ test(
     assert.equal(peer.match, undefined)
     assert.equal((await run('a', { token: a.token }, make('another'))).code, 401)
     await assert.rejects(svc.wear('b', 'Watch-3'), /enough/)
+    const velvet = await issuePass(db, g, 'c', 'Casey', 'velvet')
+    assert.equal(await redeemPass(db, g, velvet), undefined)
+    assert.equal((await redeemPass(db, g, velvet, 'velvet')).id, 'c')
+    assert.equal(await redeemPass(db, g, velvet, 'velvet'), undefined)
     const pass = await issuePass(db, g, 'c', 'Casey')
+    assert.equal(await redeemPass(db, g, pass, 'velvet'), undefined)
     assert.equal((await run(null, { join: true, pass }, make('another'))).code, 401)
     const linked = await run(null, { join: true, pass })
     assert.equal(linked.me.id, 'c')

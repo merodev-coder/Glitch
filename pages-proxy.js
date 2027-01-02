@@ -2,6 +2,8 @@
 const routes = new Set([
   '/api/session',
   '/api/land',
+  '/api/activity',
+  '/api/velvet',
   '/api/workspace',
   '/api/rewards',
   '/auth/discord',
@@ -15,14 +17,25 @@ export async function onRequest({ request, env }) {
     new Response('Glitch service unavailable', { status, headers: { 'Cache-Control': 'no-store' } })
   if (!routes.has(url.pathname)) return deny(404)
   const post = request.method === 'POST'
-  if (post && !['/api/land', '/api/workspace', '/api/rewards', '/auth/logout'].includes(url.pathname))
+  if (
+    post &&
+    ![
+      '/api/land',
+      '/api/activity',
+      '/api/velvet',
+      '/api/workspace',
+      '/api/rewards',
+      '/auth/logout',
+    ].includes(url.pathname)
+  )
     return deny(405)
   if (!post && (request.method !== 'GET' || url.pathname === '/auth/logout')) return deny(405)
   if (url.search.length > 4096) return deny(414)
   if ((env.BACKEND_URL || backend).replace(/\/$/, '') !== backend) return deny(503)
   const source = request.headers.get('origin')
   const embedded =
-    url.pathname === '/api/land' && /^https:\/\/\d{17,20}\.discordsays\.com$/.test(source || '')
+    ['/api/land', '/api/activity', '/api/velvet'].includes(url.pathname) &&
+    /^https:\/\/\d{17,20}\.discordsays\.com$/.test(source || '')
   const origin = embedded ? url.origin : source
   if ((origin !== null || request.method === 'POST') && origin !== url.origin) return deny(403)
   if (post) {

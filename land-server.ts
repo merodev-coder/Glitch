@@ -1,4 +1,4 @@
-import { tables } from './signal.ts'
+import { identify } from './activity-auth.ts'
 import { redeemPass } from './land-link.ts'
 import { randomBytes } from 'node:crypto'
 import type { IncomingMessage } from 'node:http'
@@ -14,28 +14,6 @@ type Visitor = {
   expires: number
   activity: boolean
 }
-async function identify(code: string) {
-  const client_id = process.env.DISCORD_CLIENT_ID,
-    client_secret = process.env.DISCORD_CLIENT_SECRET
-  if (!client_id || !client_secret || !code || code.length > 512) throw Error()
-  const response = await fetch('https://discord.com/api/oauth2/token', {
-    method: 'POST',
-    body: new URLSearchParams({ client_id, client_secret, grant_type: 'authorization_code', code }),
-    signal: AbortSignal.timeout(8000),
-    redirect: 'error',
-  })
-  if (!response.ok) throw Error()
-  const { access_token, scope } = await response.json()
-  if (!access_token || scope !== 'identify') throw Error()
-  const profile = await fetch('https://discord.com/api/v10/users/@me', {
-    headers: { Authorization: 'Bearer ' + access_token },
-    signal: AbortSignal.timeout(8000),
-    redirect: 'error',
-  })
-  if (!profile.ok) throw Error()
-  const { id, username } = await profile.json()
-  return { id, login: username, access: access_token }
-}
 export function plaza(
   guild: string,
   db: RedisClientType | null,
@@ -43,7 +21,6 @@ export function plaza(
   member: (id: string) => Promise<boolean>,
   allow: (key: string, n: number) => boolean,
 ) {
-  const visit = tables()
   const guests = new Map<string, Visitor>()
   return async function handle(req: IncomingMessage, json: (status: number, data: unknown) => void) {
     if (
@@ -155,17 +132,10 @@ export function plaza(
     }
     const game = games.includes(body.game) ? body.game : ''
     if (guests.get(token) !== visitor) return json(410, {})
-    const signal =
-      game === 'Velvet Signal'
-        ? visit(player.id, player.name, body.signal)
-        : player.game === 'Velvet Signal'
-          ? visit(player.id, player.name, { kind: 'leave' })
-          : undefined
     player.game = game
     const online = [...guests.values()].filter((v) => now - v.last < 15000)
     const distance = (v: Visitor) => (v.player.x - player.x) ** 2 + (v.player.y - player.y) ** 2
     return json(200, {
-      signal,
       count: online.length,
       token,
       access,

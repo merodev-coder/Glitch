@@ -1,3 +1,5 @@
+import { club, readActivityBody } from './velvet-server.ts'
+import { destinationFor } from './land-invite.ts'
 import { plaza } from './land-server.ts'
 import { deployment } from './deployment.ts'
 import { usageGuard } from './usage.ts'
@@ -97,6 +99,7 @@ function duplicate(flow: Flow) {
       ))
   )
 }
+const velvet = club(guild, db, auth.resolve, bot.member, guard.allow)
 const land = plaza(guild, db, auth.resolve, bot.member, guard.allow)
 const server = createServer(async (req, res) => {
   const json = (code: number, value: unknown) => {
@@ -136,6 +139,18 @@ const server = createServer(async (req, res) => {
     json(429, 'Glitch usage limit reached. Try later. Daily limits reset at midnight UTC.')
   if (url === '/auth/discord' || url === '/auth/discord/callback') {
     if (!guard.allow('auth', 16)) return limited()
+  }
+  if (url === '/api/activity' || url === '/api/velvet') {
+    if (!guard.allow('club', 800, 1000)) return limited()
+    try {
+      if (url === '/api/activity') {
+        const body = await readActivityBody(req)
+        return json(200, { game: destinationFor(body.instance) ?? null })
+      }
+      return await velvet(req, json)
+    } catch {
+      return json(400, 'Invalid activity request')
+    }
   }
   if (url === '/api/land') {
     if (!guard.allow('land', 800, 1000)) return limited()
