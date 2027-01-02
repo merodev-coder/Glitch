@@ -188,6 +188,9 @@ export default function Velvet({ p, online, send, exit, link, reply }: Props) {
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
   }, [!!v])
+  useEffect(() => {
+    if (!v) show((current) => (current === 'Leave table' ? '' : current))
+  }, [!!v])
   function action(a: Action) {
     const move = { code: v?.code, version: v?.version, ...a }
     if (local) setLocal(visit('guest', 'You', move))
@@ -212,10 +215,13 @@ export default function Velvet({ p, online, send, exit, link, reply }: Props) {
         resolution={p.resolution}
       />
       <header>
-        <button onClick={() => (v ? show('Leave table') : exit())}>
-          <ArrowLeft size={15} />
-          Plaza
-        </button>
+        {v ? (
+          <button onClick={() => show('Leave table')}>
+            <ArrowLeft size={15} /> Leave
+          </button>
+        ) : (
+          <small>GLITCH</small>
+        )}
         {playing && (
           <div className="vs-title">
             <small>
@@ -237,7 +243,7 @@ export default function Velvet({ p, online, send, exit, link, reply }: Props) {
       </header>
       {!playing ? (
         <section className="vs-menu">
-          <small>Glitch Land &nbsp; / &nbsp; Private club</small>
+          <small>Private club &nbsp; / &nbsp; 01</small>
           <h1>
             Velvet <em>Signal</em>
           </h1>
@@ -417,7 +423,7 @@ export default function Velvet({ p, online, send, exit, link, reply }: Props) {
                     ) : (
                       <span>Waiting for host</span>
                     )}
-                    <button onClick={exit}>Leave</button>
+                    <button onClick={exit}>Return to club</button>
                   </div>
                 ) : (
                   <span>Dealing in {Math.ceil(v.time / 1000)}s</span>
@@ -434,7 +440,11 @@ export default function Velvet({ p, online, send, exit, link, reply }: Props) {
             <h2>{panel}</h2>
             {panel === 'Leave table' ? (
               <>
-                <p>Leave the club? A house player will take over your seat during a match.</p>
+                <p>
+                  {local
+                    ? 'End this practice game?'
+                    : 'Leave this table? A house player will take over during a match.'}
+                </p>
                 <button className="vs-danger" onClick={exit}>
                   Leave now
                 </button>

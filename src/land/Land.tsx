@@ -1,7 +1,6 @@
 import { AtlasMap } from './AtlasMap'
 import { chart } from './atlas'
-import type { Action } from '../../signal'
-import { lazy, Suspense, useEffect, useState, useRef, useMemo } from 'react'
+import { useEffect, useState, useRef, useMemo } from 'react'
 import { Settings, readPrefs, tone } from './Settings'
 import { Closet } from './Avatar'
 import { Island } from './Island'
@@ -13,7 +12,6 @@ import { Settings2, Users, Volume2, VolumeX, Headphones, Gamepad2 } from 'lucide
 import './land.css'
 import './arenas.css'
 import { api, connect, embedded } from './connection'
-const Velvet = lazy(() => import('../velvet/Velvet'))
 const demo = (): Snapshot => {
   let wallet: Wallet = { ...empty, bonus: 150 }
   try {
@@ -37,7 +35,7 @@ export default function Land() {
   const atlas = useMemo(() => ({ current: chart() }), [])
   const pos = useRef({ x: 0, y: 24 }).current,
     lock = useRef(false)
-  const pending = useRef<Record<string, string | boolean | Action>[]>([])
+  const pending = useRef<Record<string, string | boolean>[]>([])
   const game = games.includes(panel) ? panel : ''
   const slots = shopSlots(panel)
   const active = useRef(game)
@@ -132,7 +130,7 @@ export default function Land() {
       localStorage.landPrefs = JSON.stringify(p)
     } catch {}
     function key(e: KeyboardEvent) {
-      if (e.key === 'Escape' && active.current !== 'Velvet Signal') open('')
+      if (e.key === 'Escape') open('')
       if (e.target instanceof HTMLInputElement || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return
       if (e.key.toLowerCase() === 'm') open((panel) => (panel === 'Travel' ? '' : panel || 'Travel'))
       if (e.key.toLowerCase() === p.keys[4]) mute((v) => !v)
@@ -140,12 +138,7 @@ export default function Land() {
     window.addEventListener('keydown', key)
     let i = 0
     const timer = setInterval(() => {
-      if (
-        active.current !== 'Velvet Signal' &&
-        !muted &&
-        !document.hidden &&
-        navigator.userActivation?.hasBeenActive
-      )
+      if (!muted && !document.hidden && navigator.userActivation?.hasBeenActive)
         tone(p, [220, 329, 440, 493, 392, 329, 293, 246][i++ % 8], true)
     }, 820)
     return () => {
@@ -225,23 +218,7 @@ export default function Land() {
           <Headphones /> Voice
         </button>
       </div>
-      {game === 'Velvet Signal' ? (
-        <Suspense fallback={<div className="gl-shade">Opening the club…</div>}>
-          <Velvet
-            p={sound}
-            online={!!data.token}
-            reply={data.signal}
-            send={(signal) => {
-              if (!pending.current.some((a) => a.signal)) pending.current.push({ signal })
-            }}
-            exit={() => {
-              pending.current = pending.current.filter((a) => !a.signal)
-              open('')
-            }}
-            link={() => open('Players')}
-          />
-        </Suspense>
-      ) : game === 'Race Island' ? (
+      {game === 'Race Island' ? (
         <Racing p={p} exit={() => open('')} />
       ) : game === 'Eight Ball' ? (
         <Pool p={p} exit={() => open('')} />
@@ -326,6 +303,7 @@ export default function Land() {
                         <a
                           href="/auth/discord"
                           onClick={() => {
+                            sessionStorage.removeItem('returnVelvet')
                             sessionStorage.returnLand = '1'
                           }}
                         >
@@ -354,16 +332,7 @@ export default function Land() {
                 games.map((g, i) => (
                   <button key={g} className="gl-option" onClick={() => open(g)}>
                     <b>{g}</b>
-                    <span>
-                      {
-                        [
-                          '4 tracks · Race the CPU',
-                          '3D pool · CPU or local 2P',
-                          'Bluffing · Friends or house players',
-                        ][i]
-                      }{' '}
-                      ↗
-                    </span>
+                    <span>{i ? '3D pool · CPU or local 2P' : '4 tracks · Race the CPU'} ↗</span>
                   </button>
                 ))
               )}

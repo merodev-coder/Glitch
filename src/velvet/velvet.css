@@ -1,5 +1,5 @@
 .vs {
-  position: absolute;
+  position: fixed;
   inset: 0;
   z-index: 115;
   isolation: isolate;
@@ -60,6 +60,12 @@
   justify-content: space-between;
   padding: clamp(9px, 2vh, 22px) 2vw;
   z-index: 2;
+}
+.vs button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
 }
 .vs button,
 .vs select,
@@ -511,4 +517,24 @@
   .vs-live .vs-desk {
     bottom: 4%;
   }
+}
+
+.vs-link {
+  background: transparent;
+  z-index: 120;
+}
+.vs-link form {
+  display: grid;
+  gap: 12px;
+}
+.vs-error {
+  position: fixed;
+  z-index: 119;
+  top: 10%;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #51172a;
+  color: white;
+  padding: 12px;
+  border-radius: 8px;
 }

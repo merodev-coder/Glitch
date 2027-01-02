@@ -1,3 +1,4 @@
+import { embedded, request } from './game-client'
 import { restoreSession } from './restore-session'
 import { Mark } from './Pixel'
 import { createRoot } from 'react-dom/client'
@@ -254,18 +255,80 @@ function App() {
   )
 }
 const Land = lazy(() => import('./land/Land'))
+const Club = lazy(() => import('./velvet/VelvetApp'))
 const query = new URLSearchParams(location.search)
-if (location.hash === '#dashboard' && sessionStorage.getItem('returnLand')) {
-  sessionStorage.removeItem('returnLand')
-  history.replaceState(null, '', '/?land')
-  query.set('land', '')
+if (location.hash === '#dashboard') {
+  const destination = sessionStorage.getItem('returnVelvet')
+    ? 'velvet'
+    : sessionStorage.getItem('returnLand')
+      ? 'land'
+      : null
+  if (destination) {
+    sessionStorage.removeItem('returnVelvet')
+    sessionStorage.removeItem('returnLand')
+    history.replaceState(null, '', '/?' + destination)
+    query.set(destination, '')
+  }
+}
+function Activity() {
+  const [game, set] = useState<'land' | 'velvet' | 'pick' | null>(
+    query.has('velvet') ? 'velvet' : query.has('land') ? 'land' : null,
+  )
+  useEffect(() => {
+    if (game) return
+    let alive = true
+    async function launch() {
+      const instance = query.get('instance_id')
+      if (embedded && instance) {
+        // The iframe sometimes opens before Discord completes the button callback.
+        try {
+          for (const pause of [0, 350, 850]) {
+            if (pause) await new Promise((r) => setTimeout(r, pause))
+            if (!alive) return
+            const { game } = await request<{ game: string }>('activity', { instance })
+            if (game === 'velvet' || game === 'land') {
+              if (alive) set(game)
+              return
+            }
+          }
+        } catch {}
+      }
+      if (alive) set('pick')
+    }
+    void launch()
+    return () => {
+      alive = false
+    }
+  }, [game])
+  const loading = (
+    <div
+      style={{
+        background: '#100e16',
+        color: '#f0d9b6',
+        height: '100dvh',
+        display: 'grid',
+        placeContent: 'center',
+        gap: 20,
+        textAlign: 'center',
+      }}
+    >
+      {game === 'pick' ? (
+        <>
+          <strong>Choose a Glitch activity</strong>
+          <button onClick={() => set('velvet')}>Velvet Signal</button>
+          <button onClick={() => set('land')}>Glitch Land</button>
+        </>
+      ) : (
+        'Opening Glitch…'
+      )}
+    </div>
+  )
+  return (
+    <Suspense fallback={loading}>
+      {game === 'velvet' ? <Club /> : game === 'land' ? <Land /> : loading}
+    </Suspense>
+  )
 }
 createRoot(document.getElementById('root')!).render(
-  query.has('land') || query.has('frame_id') ? (
-    <Suspense fallback="Loading Glitch Land…">
-      <Land />
-    </Suspense>
-  ) : (
-    <App />
-  ),
+  query.has('velvet') || query.has('land') || query.has('frame_id') ? <Activity /> : <App />,
 )
