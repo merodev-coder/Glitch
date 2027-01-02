@@ -1,3 +1,4 @@
+import { playMove } from './foley'
 import { useState, useEffect, useMemo } from 'react'
 import {
   ArrowLeft,
@@ -163,6 +164,9 @@ export default function Velvet({ p, online, send, exit, link, reply }: Props) {
   const playing = v && v.stage !== 'lobby',
     echo = (v?.mode ?? mode) === 'Echo'
   const challenge = v?.claim
+  useEffect(() => {
+    if (v) playMove(v, p)
+  }, [v?.version, v?.code])
   const owner = v && v.host === v.me
   useEffect(() => {
     if (!local) return
