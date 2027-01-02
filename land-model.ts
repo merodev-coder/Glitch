@@ -1,3 +1,4 @@
+import type { SignalReply } from './signal.ts'
 export const wardrobe = {
   Skin: ['Honey', 'Cocoa', 'Porcelain', 'Bronze', 'Umber', 'Rose'],
   Face: ['Smile', 'Wink', 'Fierce', 'Blush'],
@@ -34,7 +35,7 @@ export function item(s: string) {
         )[slot] * Number(index)
   return { slot, index: Number(index), price }
 }
-export const games = ['Race Island', 'Eight Ball']
+export const games = ['Race Island', 'Eight Ball', 'Velvet Signal']
 export const shops: Record<string, Slot[]> = {
   'Thread Club': ['Shirt', 'Pants', 'Shoes'],
   'Blade & Comb': ['Hair', 'Face', 'Skin'],
@@ -51,6 +52,7 @@ export type Player = {
   game: string
 }
 export type Snapshot = {
+  signal?: SignalReply
   count?: number
   me: Player
   players: Player[]

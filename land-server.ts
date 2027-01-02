@@ -1,3 +1,4 @@
+import { tables } from './signal.ts'
 import { redeemPass } from './land-link.ts'
 import { randomBytes } from 'node:crypto'
 import type { IncomingMessage } from 'node:http'
@@ -42,6 +43,7 @@ export function plaza(
   member: (id: string) => Promise<boolean>,
   allow: (key: string, n: number) => boolean,
 ) {
+  const visit = tables()
   const guests = new Map<string, Visitor>()
   return async function handle(req: IncomingMessage, json: (status: number, data: unknown) => void) {
     if (
@@ -152,10 +154,18 @@ export function plaza(
       if (Number.isFinite(body.heading)) player.heading = body.heading % (Math.PI * 2)
     }
     const game = games.includes(body.game) ? body.game : ''
+    if (guests.get(token) !== visitor) return json(410, {})
+    const signal =
+      game === 'Velvet Signal'
+        ? visit(player.id, player.name, body.signal)
+        : player.game === 'Velvet Signal'
+          ? visit(player.id, player.name, { kind: 'leave' })
+          : undefined
     player.game = game
     const online = [...guests.values()].filter((v) => now - v.last < 15000)
     const distance = (v: Visitor) => (v.player.x - player.x) ** 2 + (v.player.y - player.y) ** 2
     return json(200, {
+      signal,
       count: online.length,
       token,
       access,
